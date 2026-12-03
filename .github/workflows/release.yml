@@ -1,0 +1,97 @@
+name: Build Windows .exe + Android .apk
+
+# Every push to main builds fresh installers and publishes them as a GitHub Release (v1.0.<run>).
+# Installed Windows apps pull the new release automatically (electron-updater).
+# Installed Android apps pull the new web bundle automatically from GitHub Pages (see pages.yml).
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VITE_BUILD_ID: ${{ github.sha }}
+  VITE_UPDATE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build web app
+        shell: bash
+        run: |
+          npx vite build --base=./
+          rm -rf desktop/app
+          cp -r dist desktop/app
+      - name: Point electron-updater at this repository
+        shell: bash
+        run: |
+          cd desktop
+          node -e "
+            const fs=require('fs');
+            const p=JSON.parse(fs.readFileSync('package.json','utf8'));
+            p.version='1.0.${{ github.run_number }}';
+            p.build.publish=[{provider:'github',owner:'${{ github.repository_owner }}',repo:'${{ github.event.repository.name }}',releaseType:'release'}];
+            fs.writeFileSync('package.json',JSON.stringify(p,null,2));
+          "
+      - name: Build & publish installer
+        shell: bash
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win --publish always
+
+  android:
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Build web app
+        run: npx vite build --base=./
+      # Keep the same signing key between builds so new APKs can install over old ones
+      - name: Restore debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: unbeaten-android-debug-keystore-v1
+      - name: Create Android project
+        run: |
+          npx cap add android
+          mkdir -p assets
+          cp resources/icon-only.png resources/icon-foreground.png resources/icon-background.png assets/
+          npx capacitor-assets generate --android
+          npx cap sync android
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Upload APK to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk UNBEATEN.apk
+          gh release upload "v1.0.${{ github.run_number }}" UNBEATEN.apk --clobber --repo "${{ github.repository }}"
