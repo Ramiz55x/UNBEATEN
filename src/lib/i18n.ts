@@ -1,0 +1,171 @@
+import { useCallback, useEffect, useState } from "react";
+
+export type Lang = "ar" | "en";
+
+const dict = {
+  ar: {
+    tagline: "لا أحد يهزمني",
+    subtitle: "محرك Stockfish 19 يعمل بالكامل بدون إنترنت",
+    play: "ابدأ اللعب",
+    continue: "متابعة المباراة",
+    chooseLevel: "اختر مستوى الخصم",
+    chooseSide: "اختر لونك",
+    white: "أبيض",
+    black: "أسود",
+    random: "عشوائي",
+    offline: "يعمل بدون إنترنت",
+    online: "متصل",
+    record: "السجل",
+    wins: "فوز",
+    draws: "تعادل",
+    losses: "خسارة",
+    beaten: "تم هزيمته",
+    lv1: "مبتدئ",
+    lv2: "هاوٍ",
+    lv3: "عادي",
+    lv4: "نادي",
+    lv5: "متقدم",
+    lv6: "خبير",
+    lv7: "أستاذ",
+    lv8: "أستاذ كبير",
+    lv9: "UNBEATEN",
+    lv9desc: "القوة الكاملة. بدون رحمة. مستحيل الهزيمة.",
+    lv9warn: "لا تراجع عن الحركات ولا تلميحات في هذا المستوى",
+    you: "أنت",
+    engine: "Stockfish",
+    thinking: "يفكر…",
+    yourTurn: "دورك",
+    depth: "العمق",
+    newGame: "مباراة جديدة",
+    flip: "قلب اللوحة",
+    undo: "تراجع",
+    hint: "تلميح",
+    resign: "استسلام",
+    menu: "القائمة",
+    sound: "الصوت",
+    moves: "النقلات",
+    noMoves: "لم تبدأ المباراة بعد",
+    rematch: "إعادة المباراة",
+    close: "إغلاق",
+    youWin: "لقد فزت!",
+    youLose: "لقد خسرت",
+    drawn: "تعادل",
+    checkmate: "كش مات",
+    stalemate: "تعادل بالجمود",
+    repetition: "تعادل بتكرار النقلات",
+    insufficient: "تعادل لعدم كفاية القطع",
+    fifty: "تعادل بقاعدة الخمسين نقلة",
+    resigned: "استسلام",
+    promote: "اختر القطعة للترقية",
+    unbeatenWin: "مستحيل… هل هزمت UNBEATEN؟!",
+    unbeatenLose: "UNBEATEN لا يُهزم.",
+    update_checking: "جارٍ البحث عن تحديثات…",
+    update_downloading: "جارٍ تنزيل التحديث…",
+    update_ready: "التحديث جاهز",
+    update_apply: "تحديث الآن",
+    update_uptodate: "أنت تستخدم أحدث إصدار",
+    update_later: "سيتم التطبيق عند الفتح القادم",
+    eval: "التقييم",
+    confirmResign: "هل تريد الاستسلام؟",
+    yes: "نعم",
+    no: "لا",
+    approxElo: "تقريباً",
+    version: "الإصدار",
+    unlimited: "∞",
+  },
+  en: {
+    tagline: "NOBODY BEATS ME",
+    subtitle: "Stockfish 19 engine running fully offline",
+    play: "PLAY",
+    continue: "Continue game",
+    chooseLevel: "Choose your opponent",
+    chooseSide: "Choose your side",
+    white: "White",
+    black: "Black",
+    random: "Random",
+    offline: "Works offline",
+    online: "Online",
+    record: "Record",
+    wins: "W",
+    draws: "D",
+    losses: "L",
+    beaten: "Defeated",
+    lv1: "Rookie",
+    lv2: "Novice",
+    lv3: "Casual",
+    lv4: "Club",
+    lv5: "Advanced",
+    lv6: "Expert",
+    lv7: "Master",
+    lv8: "Grandmaster",
+    lv9: "UNBEATEN",
+    lv9desc: "Full power. No mercy. Impossible to beat.",
+    lv9warn: "No take-backs and no hints at this level",
+    you: "You",
+    engine: "Stockfish",
+    thinking: "Thinking…",
+    yourTurn: "Your move",
+    depth: "Depth",
+    newGame: "New game",
+    flip: "Flip board",
+    undo: "Undo",
+    hint: "Hint",
+    resign: "Resign",
+    menu: "Menu",
+    sound: "Sound",
+    moves: "Moves",
+    noMoves: "The game has not started yet",
+    rematch: "Rematch",
+    close: "Close",
+    youWin: "You won!",
+    youLose: "You lost",
+    drawn: "Draw",
+    checkmate: "Checkmate",
+    stalemate: "Stalemate",
+    repetition: "Draw by repetition",
+    insufficient: "Draw – insufficient material",
+    fifty: "Draw – fifty-move rule",
+    resigned: "Resignation",
+    promote: "Choose promotion piece",
+    unbeatenWin: "Impossible… did you just beat UNBEATEN?!",
+    unbeatenLose: "UNBEATEN cannot be beaten.",
+    update_checking: "Checking for updates…",
+    update_downloading: "Downloading update…",
+    update_ready: "Update ready",
+    update_apply: "Update now",
+    update_uptodate: "You're on the latest version",
+    update_later: "Will apply on next launch",
+    eval: "Evaluation",
+    confirmResign: "Do you want to resign?",
+    yes: "Yes",
+    no: "No",
+    approxElo: "approx.",
+    version: "Version",
+    unlimited: "∞",
+  },
+} as const;
+
+export type TKey = keyof (typeof dict)["ar"];
+
+const KEY = "unbeaten.lang";
+
+export function useI18n() {
+  const [lang, setLangState] = useState<Lang>(() => {
+    const saved = localStorage.getItem(KEY) as Lang | null;
+    if (saved === "ar" || saved === "en") return saved;
+    return "ar";
+  });
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  }, [lang]);
+
+  const setLang = useCallback((l: Lang) => {
+    localStorage.setItem(KEY, l);
+    setLangState(l);
+  }, []);
+
+  const t = useCallback((k: TKey) => dict[lang][k] as string, [lang]);
+  return { lang, setLang, t };
+}

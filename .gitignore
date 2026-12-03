@@ -1,0 +1,10 @@
+node_modules
+dist
+android
+assets
+bundle.zip
+desktop/app
+desktop/release
+desktop/node_modules
+*.log
+.DS_Store

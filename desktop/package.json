@@ -1,0 +1,40 @@
+{
+  "name": "unbeaten",
+  "productName": "UNBEATEN",
+  "version": "1.0.0",
+  "description": "UNBEATEN – offline chess powered by Stockfish",
+  "main": "main.js",
+  "author": "UNBEATEN",
+  "license": "GPL-3.0",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.unbeaten.chess",
+    "productName": "UNBEATEN",
+    "copyright": "UNBEATEN",
+    "directories": { "output": "release", "buildResources": "build" },
+    "files": ["main.js", "preload.cjs", "app/**/*", "package.json"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "artifactName": "UNBEATEN-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "publish": [{ "provider": "github", "releaseType": "release" }]
+  }
+}
