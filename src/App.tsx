@@ -19,6 +19,7 @@ import {
 } from "./lib/storage";
 import { useAutoUpdate } from "./lib/updater";
 import { ReviewView } from "./components/ReviewView";
+import { UpdateScreen } from "./components/UpdateScreen";
 
 interface ActiveGame {
   key: number;
@@ -118,6 +119,8 @@ export default function App() {
 
   return (
     <div className="h-dvh w-full overflow-y-auto overflow-x-hidden">
+      {/* Start-up update gate: shown only when online AND an update exists. Offline → never shown. */}
+      {update.blocking && <UpdateScreen t={t} lang={lang} update={update} theme={settings.theme} />}
       {screen === "review" && last ? (
         <ReviewView
           t={t}

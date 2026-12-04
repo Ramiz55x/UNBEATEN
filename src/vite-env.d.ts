@@ -12,9 +12,15 @@ interface ImportMeta {
 }
 
 interface DesktopUpdateEvent {
-  state: "checking" | "available" | "downloading" | "ready" | "uptodate" | "error";
+  state: "checking" | "available" | "downloading" | "retrying" | "offline" | "ready" | "uptodate" | "error";
   percent?: number;
   version?: string;
+  /** bytes received so far */
+  transferred?: number;
+  /** total bytes of the update */
+  total?: number;
+  bytesPerSecond?: number;
+  attempt?: number;
 }
 
 interface Window {

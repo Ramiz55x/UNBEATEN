@@ -3,7 +3,7 @@ import { LEVELS } from "../engine/levels";
 import type { Lang, TKey } from "../lib/i18n";
 import { sfx } from "../lib/sound";
 import { BOARD_THEMES, type BoardTheme, type FinishedGame, type Settings, type Stats } from "../lib/storage";
-import type { UpdateState } from "../lib/updater";
+import type { UpdateApi } from "../lib/updater";
 import { BUILD_ID } from "../lib/updater";
 import { IconChart, IconClose, IconDice, IconGear, IconLock, IconPlay, IconShield, IconSoundOff, IconSoundOn } from "./Icons";
 import { Emblem, Wordmark } from "./Logo";
@@ -19,7 +19,7 @@ interface Props {
   hasSaved: boolean;
   last: FinishedGame | null;
   online: boolean;
-  update: { state: UpdateState; percent?: number; apply: () => void };
+  update: UpdateApi;
   onPlay: () => void;
   onContinue: () => void;
   onReviewLast: () => void;
@@ -276,15 +276,16 @@ export function UpdateBadge({
   update,
 }: {
   t: (k: TKey) => string;
-  update: { state: UpdateState; percent?: number; apply: () => void };
+  update: UpdateApi;
 }) {
   if (update.state === "checking") return <span className="text-slate-400">{t("update_checking")}</span>;
   if (update.state === "downloading")
     return (
       <span className="text-sky-300">
-        {t("update_downloading")} {update.percent ? `${Math.round(update.percent)}%` : ""}
+        {t("update_downloading")} {update.percent ? `${Math.floor(update.percent)}%` : ""}
       </span>
     );
+  if (update.state === "installing") return <span className="text-amber-300">{t("update_installing")}</span>;
   if (update.state === "ready")
     return (
       <button onClick={update.apply} className="rounded-full bg-amber-400 px-2.5 py-0.5 font-bold text-slate-900 hover:bg-amber-300">

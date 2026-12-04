@@ -6,7 +6,7 @@ import { HINT_LEVEL, type Level } from "../engine/levels";
 import type { Lang, TKey } from "../lib/i18n";
 import { BOARD_THEMES, saveGame, saveLast, type BoardTheme, type Side } from "../lib/storage";
 import { sfx } from "../lib/sound";
-import type { UpdateState } from "../lib/updater";
+import type { UpdateApi } from "../lib/updater";
 import { IconBack, IconBulb, IconChart, IconFlag, IconFlip, IconHome, IconRefresh, IconSoundOff, IconSoundOn, IconUndo } from "./Icons";
 import { CrescentMark, Wordmark } from "./Logo";
 import { UpdateBadge } from "./Menu";
@@ -23,7 +23,7 @@ interface Props {
   sound: boolean;
   theme: BoardTheme;
   toggleSound: () => void;
-  update: { state: UpdateState; percent?: number; apply: () => void };
+  update: UpdateApi;
   onResult: (r: "w" | "d" | "l") => void;
   onExit: () => void;
   onRematch: () => void;
