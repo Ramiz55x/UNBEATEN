@@ -4,9 +4,10 @@ import { LEVELS, type Level } from "./engine/levels";
 import { Menu } from "./components/Menu";
 import { GameView } from "./components/GameView";
 import { useI18n } from "./lib/i18n";
-import { setSoundEnabled } from "./lib/sound";
+import { setSoundEnabled, unlockAudio } from "./lib/sound";
 import {
   loadGame,
+  loadLast,
   loadSettings,
   loadStats,
   recordResult,
@@ -17,6 +18,7 @@ import {
   type Side,
 } from "./lib/storage";
 import { useAutoUpdate } from "./lib/updater";
+import { ReviewView } from "./components/ReviewView";
 
 interface ActiveGame {
   key: number;
@@ -30,7 +32,8 @@ export default function App() {
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
   const [stats, setStats] = useState(loadStats);
   const [saved, setSaved] = useState<SavedGame | null>(loadGame);
-  const [screen, setScreen] = useState<"menu" | "game">("menu");
+  const [last, setLast] = useState(loadLast);
+  const [screen, setScreen] = useState<"menu" | "game" | "review">("menu");
   const [game, setGame] = useState<ActiveGame | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const engineRef = useRef<Engine | null>(null);
@@ -61,6 +64,16 @@ export default function App() {
 
   useEffect(() => setSoundEnabled(settings.sound), [settings.sound]);
 
+  // mobile browsers only allow audio after the first touch
+  useEffect(() => {
+    const unlock = () => {
+      unlockAudio();
+      window.removeEventListener("pointerdown", unlock);
+    };
+    window.addEventListener("pointerdown", unlock);
+    return () => window.removeEventListener("pointerdown", unlock);
+  }, []);
+
   const setSettings = (s: Settings) => {
     setSettingsState(s);
     saveSettings(s);
@@ -86,6 +99,7 @@ export default function App() {
 
   const exitToMenu = () => {
     setSaved(loadGame());
+    setLast(loadLast());
     setScreen("menu");
   };
 
@@ -94,11 +108,28 @@ export default function App() {
     setStats(recordResult(game.level.id, r));
   };
 
+  const reviewLast = () => {
+    if (!last) return;
+    void getEngine().newGame();
+    setScreen("review");
+  };
+
   const toggleSound = () => setSettings({ ...settings, sound: !settings.sound });
 
   return (
     <div className="h-dvh w-full overflow-y-auto overflow-x-hidden">
-      {screen === "menu" || !game ? (
+      {screen === "review" && last ? (
+        <ReviewView
+          t={t}
+          lang={lang}
+          engine={getEngine()}
+          pgn={last.pgn}
+          level={LEVELS.find((l) => l.id === last.level) ?? LEVELS[2]}
+          playerColor={last.playerColor}
+          theme={settings.theme}
+          onClose={() => setScreen("menu")}
+        />
+      ) : screen === "menu" || !game ? (
         <Menu
           t={t}
           lang={lang}
@@ -107,10 +138,12 @@ export default function App() {
           setSettings={setSettings}
           stats={stats}
           hasSaved={!!saved}
+          last={last}
           online={online}
           update={update}
           onPlay={() => startNew()}
           onContinue={continueGame}
+          onReviewLast={reviewLast}
         />
       ) : (
         <GameView
@@ -122,6 +155,7 @@ export default function App() {
           playerColor={game.color}
           initialPgn={game.pgn}
           sound={settings.sound}
+          theme={settings.theme}
           toggleSound={toggleSound}
           update={update}
           onResult={onResult}

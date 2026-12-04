@@ -14,7 +14,12 @@ import { CapacitorUpdater } from "@capgo/capacitor-updater";
 export type UpdateState = "idle" | "checking" | "downloading" | "ready" | "uptodate";
 
 export const BUILD_ID = import.meta.env.VITE_BUILD_ID || "dev";
-const UPDATE_URL = (import.meta.env.VITE_UPDATE_URL || "").replace(/\/$/, "");
+// Updates are only ever fetched over HTTPS – a plain-http URL is ignored.
+const RAW_URL = (import.meta.env.VITE_UPDATE_URL || "").replace(/\/$/, "");
+const UPDATE_URL = /^https:\/\//.test(RAW_URL) ? RAW_URL : "";
+
+const SAFE_VERSION = /^[A-Za-z0-9._-]{1,64}$/;
+const SAFE_SHA256 = /^[a-f0-9]{64}$/i;
 
 const isNative = Capacitor.isNativePlatform();
 const isDesktop = typeof window !== "undefined" && !!window.desktop;
@@ -22,12 +27,20 @@ const isDesktop = typeof window !== "undefined" && !!window.desktop;
 const withTimeout = <T,>(p: Promise<T>, ms: number) =>
   Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
 
-async function fetchRemoteVersion(base: string): Promise<string | null> {
+interface RemoteInfo {
+  version: string;
+  /** SHA-256 of bundle.zip, published by the build pipeline */
+  checksum?: string;
+}
+
+async function fetchRemote(base: string): Promise<RemoteInfo | null> {
   try {
-    const res = await withTimeout(fetch(`${base}/version.json?t=${Date.now()}`, { cache: "no-store" }), 8000);
+    const res = await withTimeout(fetch(`${base}/version.json?t=${Date.now()}`, { cache: "no-store", credentials: "omit" }), 8000);
     if (!res.ok) return null;
-    const j = (await res.json()) as { version?: string };
-    return j.version ?? null;
+    const j = (await res.json()) as { version?: unknown; checksum?: unknown };
+    if (typeof j.version !== "string" || !SAFE_VERSION.test(j.version)) return null;
+    const checksum = typeof j.checksum === "string" && SAFE_SHA256.test(j.checksum) ? j.checksum.toLowerCase() : undefined;
+    return { version: j.version, checksum };
   } catch {
     return null;
   }
@@ -54,15 +67,24 @@ export function useAutoUpdate(idle: boolean) {
       if (isNative) {
         if (!UPDATE_URL) return;
         setState("checking");
-        const remote = await fetchRemoteVersion(UPDATE_URL);
+        const remote = await fetchRemote(UPDATE_URL);
         const cur = await CapacitorUpdater.current();
         const curVersion = cur.bundle.version === "builtin" ? BUILD_ID : cur.bundle.version;
-        if (!remote || remote === curVersion) {
+        if (!remote || remote.version === curVersion) {
           setState("uptodate");
           return;
         }
+        // Never install code that cannot be verified: no checksum → no update.
+        if (!remote.checksum) {
+          setState("idle");
+          return;
+        }
         setState("downloading");
-        const bundle = await CapacitorUpdater.download({ url: `${UPDATE_URL}/bundle.zip`, version: remote });
+        const bundle = await CapacitorUpdater.download({
+          url: `${UPDATE_URL}/bundle.zip`,
+          version: remote.version,
+          checksum: remote.checksum,
+        });
         applyRef.current = () => void CapacitorUpdater.set({ id: bundle.id });
         nextRef.current = () => void CapacitorUpdater.next({ id: bundle.id });
         setState("ready");
@@ -71,7 +93,8 @@ export function useAutoUpdate(idle: boolean) {
 
       // ── Browser / PWA ─────────────────────────────────────
       if (BUILD_ID === "dev") return;
-      const remote = await fetchRemoteVersion(`${location.origin}${location.pathname.replace(/[^/]*$/, "").replace(/\/$/, "")}`);
+      const remoteInfo = await fetchRemote(`${location.origin}${location.pathname.replace(/[^/]*$/, "").replace(/\/$/, "")}`);
+      const remote = remoteInfo?.version;
       if (!remote) return;
       if (remote !== BUILD_ID) {
         const reg = await navigator.serviceWorker?.getRegistration();

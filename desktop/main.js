@@ -1,7 +1,7 @@
 // UNBEATEN – Windows (Electron) shell
 // Serves the bundled web app from a private app:// protocol (so Web Workers + WASM work offline)
 // and keeps itself updated from GitHub Releases through electron-updater.
-const { app, BrowserWindow, protocol, ipcMain, Menu } = require("electron");
+const { app, BrowserWindow, protocol, ipcMain, Menu, session } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
@@ -66,7 +66,7 @@ function createWindow() {
     height: 860,
     minWidth: 420,
     minHeight: 640,
-    backgroundColor: "#06080d",
+    backgroundColor: "#070a10",
     title: "UNBEATEN",
     icon: path.join(ROOT, "icons", "icon-512.png"),
     autoHideMenuBar: true,
@@ -74,20 +74,31 @@ function createWindow() {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      devTools: !app.isPackaged,
       spellcheck: false,
     },
+  });
+  // The window may never open other windows or navigate away from the bundled app.
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (e, url) => {
+    if (!url.startsWith("app://unbeaten/")) e.preventDefault();
   });
   win.loadURL("app://unbeaten/index.html");
   win.on("closed", () => (win = null));
 }
 
 app.whenReady().then(() => {
+  // no camera / mic / geolocation / notifications … – this is a chess game
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   protocol.handle("app", async (request) => {
     const url = new URL(request.url);
     let rel = decodeURIComponent(url.pathname);
     if (rel === "/" || rel === "") rel = "/index.html";
     const file = path.normalize(path.join(ROOT, rel));
-    if (!file.startsWith(ROOT)) return new Response("Forbidden", { status: 403 });
+    if (file !== ROOT && !file.startsWith(ROOT + path.sep)) return new Response("Forbidden", { status: 403 });
     try {
       const data = await fs.promises.readFile(file);
       return new Response(data, { headers: { "content-type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream" } });

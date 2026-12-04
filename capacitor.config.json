@@ -2,12 +2,15 @@
   "appId": "com.unbeaten.chess",
   "appName": "UNBEATEN",
   "webDir": "dist",
-  "backgroundColor": "#06080d",
+  "backgroundColor": "#070a10",
+  "loggingBehavior": "none",
   "android": {
-    "allowMixedContent": false
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
   },
   "server": {
-    "androidScheme": "https"
+    "androidScheme": "https",
+    "cleartext": false
   },
   "plugins": {
     "CapacitorUpdater": {

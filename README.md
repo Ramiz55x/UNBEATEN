@@ -4,6 +4,15 @@
 
 Offline chess for Android (APK), Windows (EXE) and the browser, powered by Stockfish 19 — nine levels, the last one is **UNBEATEN**.
 
+## ✨ ما الجديد في هذا الإصدار
+
+- **قطع شطرنج جديدة** بتصميم احترافي (تدرجات وظلال)، **بدون أي صلبان**: الملك يتوّج **بهلال ونجمة**، والفيل بقبّة بصلية.
+- واجهة مُعاد تصميمها بالكامل: زخرفة إسلامية هندسية، ألوان ذهبية، أزرار وقوائم وأيقونات SVG موحّدة.
+- **القائمة الرئيسية** جديدة مع نافذة **إعدادات** (4 أشكال للوحة، الصوت، اللغة).
+- **أصوات** مُركّبة جديدة (خشب، كشّ، تحويل، فوز/خسارة…) مع صدى خفيف واهتزاز على الجوال.
+- **مراجعة المباراة**: زر في نافذة نهاية المباراة وفي القائمة («مراجعة آخر مباراة») — يحلل Stockfish كل نقلة ويصنّفها (الأفضل / ممتازة / جيدة / دقة ضعيفة / خطأ / خطأ فادح)، مع **دقة اللاعبين** ومنحنى التقييم والتنقل بين النقلات (أزرار + لوحة المفاتيح) وسهم لأفضل نقلة.
+- **أمان**: نسخة Release موقّعة، CSP، تحديثات موثّقة بـ SHA-256 — التفاصيل في [`SECURITY.md`](SECURITY.md).
+
 ## كيف تنشره على GitHub (مرة واحدة فقط)
 
 1. أنشئ مستودعاً جديداً على GitHub وارفع **كل** ملفات المشروع (بما فيها `package-lock.json` و `.github/`).
@@ -11,7 +20,7 @@ Offline chess for Android (APK), Windows (EXE) and the browser, powered by Stock
 3. من **Settings → Actions → General → Workflow permissions** اختر **Read and write permissions**.
 4. ادفع إلى الفرع `main`. سيعمل تلقائياً:
    - `pages.yml` ← ينشر النسخة الويب + `version.json` + `bundle.zip` (تحديث الأندرويد).
-   - `release.yml` ← يبني `UNBEATEN-Setup-x.y.z.exe` و `UNBEATEN.apk` وينشرهما في **Releases**.
+   - `release.yml` ← يبني `UNBEATEN-Setup-x.y.z.exe` و `UNBEATEN.apk` (موقّع Release) و `UNBEATEN.aab` وينشرها في **Releases**. أضف مفتاح التوقيع الدائم أولاً — اقرأ [`SECURITY.md`](SECURITY.md).
 5. حمّل الـ `.exe` أو الـ `.apk` من صفحة **Releases** وثبّتهما.
 
 ## التحديث التلقائي
@@ -40,7 +49,7 @@ Offline chess for Android (APK), Windows (EXE) and the browser, powered by Stock
 
 ## الأيقونة
 
-`resources/icon.svg` ← `node scripts/make-icons.mjs` يولّد كل الأحجام. أو استبدل `resources/icon-only.png` (1024×1024) بصورتك الأصلية (واستبدل أيضاً `desktop/build/icon.png` و `public/icons/*.png`).
+`resources/icon.svg` (+ `icon-background.svg` و `icon-foreground.svg`) ← `node scripts/make-icons.mjs` يولّد كل الأحجام. أو استبدل `resources/icon-only.png` (1024×1024) بصورتك الأصلية (واستبدل أيضاً `desktop/build/icon.png` و `public/icons/*.png`).
 
 ## تشغيل محلي
 

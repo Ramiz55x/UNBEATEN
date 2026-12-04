@@ -2,7 +2,7 @@
  *  - index.html / app code : network-first (always fresh when online, cached copy when offline)
  *  - Stockfish engine files : cache-first (big, rarely change) – bump ENGINE_CACHE to refresh
  */
-const APP_CACHE = "unbeaten-app-v1";
+const APP_CACHE = "unbeaten-app-v2";
 const ENGINE_CACHE = "unbeaten-engine-v1";
 const ENGINE_FILES = ["stockfish/stockfish.js", "stockfish/stockfish.wasm"];
 const SHELL = ["./", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/favicon-64.png"];

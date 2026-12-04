@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a0d16"/><stop offset=".55" stop-color="#101c34"/><stop offset="1" stop-color="#16295a"/></linearGradient>
+  <radialGradient id="halo" cx=".5" cy=".52" r=".5"><stop offset="0" stop-color="#3b6cff" stop-opacity=".45"/><stop offset="1" stop-color="#3b6cff" stop-opacity="0"/></radialGradient>
+</defs><rect width="1024" height="1024" fill="url(#bg)"/><rect width="1024" height="1024" fill="url(#halo)"/><g transform="translate(512 512)" fill="none" stroke="#e0b34a" stroke-linejoin="round">
+  <rect x="-330" y="-330" width="660" height="660" stroke-width="7" stroke-opacity=".9"/>
+  <rect x="-330" y="-330" width="660" height="660" stroke-width="7" stroke-opacity=".9" transform="rotate(45)"/>
+  <circle r="262" stroke-width="4" stroke-opacity=".45"/><circle r="440" stroke-width="3" stroke-opacity=".22"/>
+</g></svg>
