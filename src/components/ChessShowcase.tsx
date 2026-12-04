@@ -172,7 +172,7 @@ function ChessShowcaseImpl({ running, lang, theme }: { running: boolean; lang: L
           </span>
           <span className="truncate text-[10px] text-slate-400">AI · {STYLE_LABEL[pl.style.id][lang]}</span>
         </div>
-        <span className={`dots shrink-0 text-amber-300 ${thinking ? "opacity-100" : "opacity-0"}`} aria-hidden>
+        <span className={`dots shrink-0 text-sky-300 ${thinking ? "opacity-100" : "opacity-0"}`} aria-hidden>
           <i />
           <i />
           <i />
@@ -209,7 +209,7 @@ function ChessShowcaseImpl({ running, lang, theme }: { running: boolean; lang: L
               className="absolute"
               style={{ left: `${f * 12.5}%`, top: `${r * 12.5}%`, width: "12.5%", height: "12.5%", background: (f + r) % 2 ? colors.dark : colors.light }}
             >
-              {hl && <div className="absolute inset-0 bg-amber-300/45" />}
+              {hl && <div className="absolute inset-0 bg-sky-300/40" />}
             </div>
           );
         })}
@@ -227,7 +227,7 @@ function ChessShowcaseImpl({ running, lang, theme }: { running: boolean; lang: L
           );
         })}
         {result && (
-          <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 to-transparent px-3 pb-3 pt-8 text-center text-sm font-extrabold text-amber-200">
+          <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 to-transparent px-3 pb-3 pt-8 text-center text-sm font-extrabold text-sky-200">
             {resultText(result, g, lang)}
           </div>
         )}

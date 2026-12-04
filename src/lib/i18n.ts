@@ -5,7 +5,6 @@ export type Lang = "ar" | "en";
 const dict = {
   ar: {
     tagline: "لا أحد يهزمني",
-    subtitle: "محرك Stockfish 19 يعمل بالكامل بدون إنترنت",
     play: "ابدأ اللعب",
     continue: "متابعة المباراة",
     chooseLevel: "اختر مستوى الخصم",
@@ -94,6 +93,7 @@ const dict = {
     autoplay: "تشغيل",
     pause: "إيقاف",
     bestWas: "الأفضل كان",
+    bestArrow: "السهم الأخضر يوضّح النقلة الأفضل",
     startPos: "وضع البداية",
     cls_best: "الأفضل",
     cls_excellent: "ممتازة",
@@ -116,7 +116,6 @@ const dict = {
   },
   en: {
     tagline: "NOBODY BEATS ME",
-    subtitle: "Stockfish 19 engine running fully offline",
     play: "PLAY",
     continue: "Continue game",
     chooseLevel: "Choose your opponent",
@@ -205,6 +204,7 @@ const dict = {
     autoplay: "Play",
     pause: "Pause",
     bestWas: "Best was",
+    bestArrow: "The green arrow shows the better move",
     startPos: "Starting position",
     cls_best: "Best",
     cls_excellent: "Excellent",

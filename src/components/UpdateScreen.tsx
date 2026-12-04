@@ -66,13 +66,13 @@ function Progress({ t, lang, update }: { t: Props["t"]; lang: Lang; update: Upda
         <div className="text-[13px] font-semibold text-slate-300">
           {update.total > 0 ? (
             <>
-              {t("update_size")}: <bdi dir="ltr" className="text-amber-200">{formatSize(update.total, lang)}</bdi>
+              {t("update_size")}: <bdi dir="ltr" className="text-sky-200">{formatSize(update.total, lang)}</bdi>
             </>
           ) : (
             t("update_downloading")
           )}
         </div>
-        <bdi dir="ltr" className="gold-text text-4xl font-black leading-none tabular-nums">
+        <bdi dir="ltr" className="accent-text text-4xl font-black leading-none tabular-nums">
           {known ? `${pct}%` : "…"}
         </bdi>
       </div>
@@ -111,12 +111,12 @@ export function UpdateScreen({ t, lang, update, theme }: Props) {
   const note = update.offline ? t("update_offline") : update.retrying ? t("update_retrying") : null;
 
   return (
-    <div className="fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden" role="dialog" aria-modal="true" aria-live="polite" aria-label={title}>
+    <div className="fixed inset-0 z-[100] overflow-hidden" role="dialog" aria-modal="true" aria-live="polite" aria-label={title}>
       <div className="menu-bg" aria-hidden />
-      <div className="relative z-10 mx-auto flex min-h-full w-full max-w-md flex-col items-center justify-center gap-5 px-5 py-6">
+      <div className="relative z-10 mx-auto flex h-full w-full max-w-md flex-col items-center justify-center gap-3 px-5 py-4">
         {checking ? (
           <div className="flex flex-col items-center gap-5 rise">
-            <Emblem size={150} />
+            <Emblem size={110} />
             <Wordmark className="text-2xl" />
             <div className="flex items-center gap-2 text-sm text-slate-300">
               <span className="spinner" />
@@ -126,7 +126,7 @@ export function UpdateScreen({ t, lang, update, theme }: Props) {
         ) : (
           <>
             <div className="flex items-center gap-3 rise">
-              <Emblem size={64} />
+              <Emblem size={52} />
               <div className="flex flex-col">
                 <Wordmark className="text-lg" />
                 <span className="text-[13px] font-semibold text-slate-300">{title}</span>
@@ -136,7 +136,7 @@ export function UpdateScreen({ t, lang, update, theme }: Props) {
             <div className="glass-panel w-full rise rise-1">
               <Progress t={t} lang={lang} update={update} />
               {note && (
-                <div className={`mt-3 flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] ${update.offline ? "bg-amber-400/10 text-amber-200" : "bg-sky-400/10 text-sky-200"}`}>
+                <div className={`mt-3 flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] ${update.offline ? "bg-sky-400/10 text-sky-200" : "bg-sky-400/10 text-sky-200"}`}>
                   <span className="spinner spinner-sm" />
                   {note}
                 </div>
@@ -145,11 +145,11 @@ export function UpdateScreen({ t, lang, update, theme }: Props) {
 
             <div className="w-full rise rise-2">
               <div className="mb-2 flex items-center gap-2 text-[11px] text-slate-400">
-                <span className="h-px flex-1 bg-gradient-to-r from-transparent to-amber-400/30" />
+                <span className="h-px flex-1 bg-gradient-to-r from-transparent to-sky-400/30" />
                 {t("update_while")}
-                <span className="h-px flex-1 bg-gradient-to-l from-transparent to-amber-400/30" />
+                <span className="h-px flex-1 bg-gradient-to-l from-transparent to-sky-400/30" />
               </div>
-              <div className="mx-auto" style={{ maxWidth: "min(100%, 340px, 46dvh)" }}>
+              <div className="mx-auto" style={{ maxWidth: "min(100%, 340px, 38dvh)" }}>
                 <ChessShowcase running={update.state === "downloading" || update.state === "installing"} lang={lang} theme={theme} />
               </div>
             </div>

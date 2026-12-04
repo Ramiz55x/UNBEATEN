@@ -2,7 +2,7 @@
   "appId": "com.unbeaten.chess",
   "appName": "UNBEATEN",
   "webDir": "dist",
-  "backgroundColor": "#070a10",
+  "backgroundColor": "#0d1319",
   "loggingBehavior": "none",
   "android": {
     "allowMixedContent": false,

@@ -29,10 +29,10 @@ export interface FinishedGame {
 export type Stats = Record<string, { w: number; d: number; l: number }>;
 
 export const BOARD_THEMES: Record<BoardTheme, { light: string; dark: string; name: { ar: string; en: string } }> = {
-  wood: { light: "#ecd7b0", dark: "#a47448", name: { ar: "خشبي", en: "Walnut" } },
-  emerald: { light: "#e6ecd2", dark: "#4a8664", name: { ar: "زمردي", en: "Emerald" } },
-  midnight: { light: "#a9b8cc", dark: "#3d516b", name: { ar: "ليلي", en: "Midnight" } },
-  marble: { light: "#e6e8ee", dark: "#7a8498", name: { ar: "رخامي", en: "Marble" } },
+  midnight: { light: "#dde6ee", dark: "#6b8aa3", name: { ar: "أزرق هادئ", en: "Calm blue" } },
+  emerald: { light: "#e4ebd9", dark: "#729079", name: { ar: "أخضر هادئ", en: "Soft sage" } },
+  wood: { light: "#eee3d1", dark: "#a99077", name: { ar: "رملي", en: "Sand" } },
+  marble: { light: "#dfe2e8", dark: "#78818f", name: { ar: "رمادي", en: "Graphite" } },
 };
 
 const get = <T,>(k: string, fallback: T): T => {
@@ -51,7 +51,7 @@ const set = (k: string, v: unknown) => {
   }
 };
 
-const DEFAULTS: Settings = { level: 3, side: "w", sound: true, theme: "wood" };
+const DEFAULTS: Settings = { level: 3, side: "w", sound: true, theme: "midnight" };
 
 export const loadSettings = (): Settings => {
   const s = { ...DEFAULTS, ...get<Partial<Settings>>("unbeaten.settings", {}) };

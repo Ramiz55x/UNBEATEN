@@ -2,7 +2,7 @@
  *  - index.html / app code : network-first (always fresh when online, cached copy when offline)
  *  - Stockfish engine files : cache-first (big, rarely change) – bump ENGINE_CACHE to refresh
  */
-const APP_CACHE = "unbeaten-app-v2";
+const APP_CACHE = "unbeaten-app-v3";
 const ENGINE_CACHE = "unbeaten-engine-v1";
 const ENGINE_FILES = ["stockfish/stockfish.js", "stockfish/stockfish.wasm"];
 const SHELL = ["./", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/favicon-64.png"];
@@ -51,8 +51,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // "no-cache" = ask the server every time (GitHub Pages would otherwise let the browser reuse a copy for ~10 min),
+  // so a new push reaches every device the next time it opens; the cached copy is only the offline fallback.
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: "no-cache" })
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();

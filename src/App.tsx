@@ -65,14 +65,28 @@ export default function App() {
 
   useEffect(() => setSoundEnabled(settings.sound), [settings.sound]);
 
-  // mobile browsers only allow audio after the first touch
+  // mobile browsers only allow audio after the first touch; also hide the phone's status bar
+  // (browser fullscreen on touch devices – the installed app / APK is already fullscreen)
   useEffect(() => {
+    const touchDevice = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    const standalone = window.matchMedia?.("(display-mode: fullscreen), (display-mode: standalone)").matches ?? false;
+    const goFullscreen = () => {
+      if (!touchDevice || standalone || document.fullscreenElement) return;
+      const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+      try {
+        const r = el.requestFullscreen ? el.requestFullscreen({ navigationUI: "hide" }) : el.webkitRequestFullscreen?.();
+        if (r && typeof (r as Promise<void>).catch === "function") (r as Promise<void>).catch(() => undefined);
+      } catch {
+        /* not allowed – ignore */
+      }
+    };
     const unlock = () => {
       unlockAudio();
-      window.removeEventListener("pointerdown", unlock);
+      goFullscreen();
     };
-    window.addEventListener("pointerdown", unlock);
-    return () => window.removeEventListener("pointerdown", unlock);
+    const evs = ["pointerdown", "touchend", "click", "keydown"] as const;
+    evs.forEach((e) => window.addEventListener(e, unlock, { passive: true }));
+    return () => evs.forEach((e) => window.removeEventListener(e, unlock));
   }, []);
 
   const setSettings = (s: Settings) => {
@@ -118,7 +132,7 @@ export default function App() {
   const toggleSound = () => setSettings({ ...settings, sound: !settings.sound });
 
   return (
-    <div className="h-dvh w-full overflow-y-auto overflow-x-hidden">
+    <div className="h-full w-full overflow-hidden">
       {/* Start-up update gate: shown only when online AND an update exists. Offline → never shown. */}
       {update.blocking && <UpdateScreen t={t} lang={lang} update={update} theme={settings.theme} />}
       {screen === "review" && last ? (

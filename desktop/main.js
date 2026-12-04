@@ -203,7 +203,7 @@ function createWindow() {
     height: 860,
     minWidth: 420,
     minHeight: 640,
-    backgroundColor: "#070a10",
+    backgroundColor: "#0d1319",
     title: "UNBEATEN",
     icon: path.join(ROOT, "icons", "icon-512.png"),
     autoHideMenuBar: true,
