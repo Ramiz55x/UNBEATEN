@@ -23,9 +23,10 @@ interface Props {
   onPlay: () => void;
   onContinue: () => void;
   onReviewLast: () => void;
+  onOnline: () => void;
 }
 
-export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved, last, online, update, onPlay, onContinue, onReviewLast }: Props) {
+export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved, last, online, update, onPlay, onContinue, onReviewLast, onOnline }: Props) {
   const [showSettings, setShowSettings] = useState(false);
   const selected = LEVELS.find((l) => l.id === settings.level)!;
   const unb = LEVELS[LEVELS.length - 1];
@@ -140,6 +141,19 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
               {t("play")}
               <span className="mx-2.5 opacity-50">·</span>
               <span className="opacity-90">{t(selected.key as TKey)}</span>
+            </button>
+
+            <button
+              onClick={() => {
+                if (!online) return;
+                sfx.click();
+                onOnline();
+              }}
+              disabled={!online}
+              className="ghost-btn ghost-btn-accent"
+            >
+              {t("playFriend")}
+              {!online && <span className="ms-2 text-[10px] opacity-70">· {t("needNet")}</span>}
             </button>
 
             {(hasSaved || (last && last.pgn)) && (

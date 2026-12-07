@@ -20,6 +20,9 @@ import {
 import { useAutoUpdate } from "./lib/updater";
 import { ReviewView } from "./components/ReviewView";
 import { UpdateScreen } from "./components/UpdateScreen";
+import { OnlineLobby } from "./components/OnlineLobby";
+import { OnlineGame } from "./components/OnlineGame";
+import type { Link } from "./online/net";
 
 interface ActiveGame {
   key: number;
@@ -34,9 +37,10 @@ export default function App() {
   const [stats, setStats] = useState(loadStats);
   const [saved, setSaved] = useState<SavedGame | null>(loadGame);
   const [last, setLast] = useState(loadLast);
-  const [screen, setScreen] = useState<"menu" | "game" | "review">("menu");
+  const [screen, setScreen] = useState<"menu" | "game" | "review" | "lobby" | "online">("menu");
   const [game, setGame] = useState<ActiveGame | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
+  const [link, setLink] = useState<Link | null>(null);
   const engineRef = useRef<Engine | null>(null);
   const keyRef = useRef(0);
 
@@ -135,7 +139,34 @@ export default function App() {
     <div className="h-full w-full overflow-hidden">
       {/* Start-up update gate: shown only when online AND an update exists. Offline → never shown. */}
       {update.blocking && <UpdateScreen t={t} lang={lang} update={update} theme={settings.theme} />}
-      {screen === "review" && last ? (
+      {screen === "lobby" ? (
+        <OnlineLobby
+          t={t}
+          lang={lang}
+          online={online}
+          onBack={() => setScreen("menu")}
+          onLink={(l) => {
+            setLink(l);
+            setScreen("online");
+          }}
+        />
+      ) : screen === "online" && link ? (
+        <OnlineGame
+          key={link.peer.id}
+          t={t}
+          lang={lang}
+          engine={getEngine()}
+          link={link}
+          sound={settings.sound}
+          theme={settings.theme}
+          toggleSound={toggleSound}
+          onExit={() => {
+            link.close();
+            setLink(null);
+            setScreen("menu");
+          }}
+        />
+      ) : screen === "review" && last ? (
         <ReviewView
           t={t}
           lang={lang}
@@ -161,6 +192,7 @@ export default function App() {
           onPlay={() => startNew()}
           onContinue={continueGame}
           onReviewLast={reviewLast}
+          onOnline={() => setScreen("lobby")}
         />
       ) : (
         <GameView

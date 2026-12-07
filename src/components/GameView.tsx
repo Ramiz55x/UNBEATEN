@@ -34,7 +34,7 @@ type Over = { result: "w" | "d" | "l"; reason: TKey } | null;
 const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const START: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
 
-function material(fen: string) {
+export function material(fen: string) {
   const board = fen.split(" ")[0];
   const w: Record<string, number> = { p: 0, n: 0, b: 0, r: 0, q: 0 };
   const b: Record<string, number> = { p: 0, n: 0, b: 0, r: 0, q: 0 };

@@ -20,7 +20,7 @@ const CSP = [
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "media-src 'none'",
-  "connect-src 'self' https://*.github.io",
+  "connect-src 'self' https://*.github.io https://ntfy.sh",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "object-src 'none'",
