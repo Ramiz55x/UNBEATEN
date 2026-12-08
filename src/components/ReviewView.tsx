@@ -9,6 +9,7 @@ import { sfx } from "../lib/sound";
 import { BOARD_THEMES, type BoardTheme, type Side } from "../lib/storage";
 import { IconBack, IconChart, IconFirst, IconLast, IconNext, IconPause, IconPlay, IconPrev } from "./Icons";
 import { CUSTOM_PIECES } from "./Pieces";
+import { useProfile } from "../lib/profile";
 
 interface Props {
   t: (k: TKey) => string;
@@ -18,6 +19,8 @@ interface Props {
   level: Level;
   playerColor: Side;
   theme: BoardTheme;
+  /** online games: the human opponent's name (instead of the engine label) */
+  opponentName?: string;
   onClose: () => void;
 }
 
@@ -74,7 +77,8 @@ function Ring({ value, label, sub, color }: { value: number; label: string; sub:
   );
 }
 
-export function ReviewView({ t, lang, engine, pgn, level, playerColor, theme, onClose }: Props) {
+export function ReviewView({ t, lang, engine, pgn, level, playerColor, theme, opponentName, onClose }: Props) {
+  const profile = useProfile();
   const colors = BOARD_THEMES[theme];
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -183,8 +187,8 @@ export function ReviewView({ t, lang, engine, pgn, level, playerColor, theme, on
   const showBest = !!cur && !!cur.bestUci && (cur.cls === "inaccuracy" || cur.cls === "mistake" || cur.cls === "blunder");
   const arrows = showBest && cur!.bestUci ? [{ startSquare: cur!.bestUci.slice(0, 2), endSquare: cur!.bestUci.slice(2, 4), color: "rgba(60,220,140,0.9)" }] : [];
 
-  const engineName = level.unbeatable ? "UNBEATEN" : `${t("engine")} · ${t(level.key as TKey)}`;
-  const sideLabel = (side: Side) => (side === playerColor ? t("you") : engineName);
+  const engineName = opponentName ?? (level.unbeatable ? "UNBEATEN" : `${t("engine")} · ${t(level.key as TKey)}`);
+  const sideLabel = (side: Side) => (side === playerColor ? profile.name : engineName);
 
   // eval graph
   const W = 300;

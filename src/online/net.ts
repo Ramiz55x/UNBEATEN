@@ -9,6 +9,12 @@
 //                        The match then runs DIRECTLY between the two phones over the router (WebRTC, the
 //                        server only helps them find each other). If the router blocks it (guest Wi-Fi /
 //                        client isolation) it silently falls back to the server relay.
+//   3. Random player   : "queue" on the server pairs you with the player whose ELO is closest to yours. The match
+//                        runs through the server and counts for your rating.
+//
+//  A match that runs through the server survives short connection drops (phone sleeping, Wi-Fi ↔ mobile data):
+//  the server keeps the seat for ~30 s and this file silently reconnects ("resume"). The opponent only wins when
+//  the server really reports that the other player is gone, never because of a few seconds of silence.
 // ──────────────────────────────────────────────────────────────
 import cfg from "../../online.config.json";
 
@@ -24,14 +30,19 @@ export const ICE_SERVERS: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:193
 
 const DIRECT_TIMEOUT = 7_000; // host: ms to wait for the direct (router) link before using the server relay
 const GUEST_TIMEOUT = 20_000; // guest: ms to wait for the host's decision
-const DEAD_AFTER = 25_000; // ms of silence → opponent considered gone
+const DEAD_AFTER = 25_000; // ms of silence → the connection is checked / recycled
+const RESUME_MS = 35_000; // how long we keep trying to come back to a running server match
 
 export interface Peer {
   id: string;
   name: string;
+  /** rating of the opponent (random / ranked matches only) */
+  elo?: number;
 }
 
-export type Scope = { kind: "code"; code: string } | { kind: "lan" };
+export type Scope = { kind: "code"; code: string } | { kind: "lan" } | { kind: "rand"; elo: number };
+
+export type CloseWhy = "lost" | "peerLeft";
 
 export const newCode = (): string => {
   const a = new Uint32Array(1);
@@ -45,16 +56,23 @@ interface Tx {
   send(s: string): void;
   close(): void;
   ready(): boolean;
+  /** called when the other side has been silent for too long; without it the link is simply declared lost */
+  stale?(): void;
 }
 
 /** An open, reliable, ordered connection to one opponent. Messages sent before a handler is attached are queued. */
 export class Link {
   private queue: unknown[] = [];
   private handler: ((m: any) => void) | null = null;
-  private closeHandlers = new Set<() => void>();
+  private closeHandlers = new Set<(why: CloseWhy) => void>();
+  private stateHandlers = new Set<() => void>();
   private closed = false;
   private pingTimer: ReturnType<typeof setInterval>;
   private lastSeen = Date.now();
+  /** the opponent's connection dropped; the server is holding his seat */
+  peerAway = false;
+  /** my own connection dropped; I am reconnecting */
+  selfAway = false;
 
   constructor(
     readonly peer: Peer,
@@ -62,10 +80,17 @@ export class Link {
     /** "relay" = through the Wispbyte server, "lan" = straight over the router */
     readonly via: "relay" | "lan",
     private tx: Tx,
+    /** a rated match (found with "random player") */
+    readonly ranked = false,
   ) {
     this.pingTimer = setInterval(() => {
       this.send({ t: "ping" });
-      if (Date.now() - this.lastSeen > DEAD_AFTER) this.fail();
+      if (Date.now() - this.lastSeen > DEAD_AFTER && !this.selfAway && !this.peerAway) {
+        if (this.tx.stale) {
+          this.lastSeen = Date.now();
+          this.tx.stale();
+        } else this.fail("lost");
+      }
     }, 5_000);
   }
 
@@ -82,40 +107,65 @@ export class Link {
     if (this.handler) this.handler(m);
     else this.queue.push(m);
   }
-  /** transport → link: the connection is gone */
-  fail() {
-    this.shutdown();
+  /** transport → link: the connection is gone for good */
+  fail(why: CloseWhy = "lost") {
+    this.shutdown(why);
+  }
+  /** transport → link: a side lost / regained its connection (relay matches only) */
+  setAway(who: "self" | "peer", v: boolean) {
+    if (this.closed) return;
+    if (who === "self") {
+      if (this.selfAway === v) return;
+      this.selfAway = v;
+    } else {
+      if (this.peerAway === v) return;
+      this.peerAway = v;
+    }
+    if (!v) this.lastSeen = Date.now();
+    this.stateHandlers.forEach((h) => h());
   }
 
   set onMessage(h: ((m: any) => void) | null) {
     this.handler = h;
     if (h) while (this.queue.length) h(this.queue.shift());
   }
-  onClose(h: () => void) {
+  onClose(h: (why: CloseWhy) => void) {
     this.closeHandlers.add(h);
     return () => this.closeHandlers.delete(h);
+  }
+  /** fires when peerAway / selfAway change */
+  onState(h: () => void) {
+    this.stateHandlers.add(h);
+    return () => this.stateHandlers.delete(h);
   }
   get alive() {
     return !this.closed && this.tx.ready();
   }
   send(m: unknown) {
     if (!this.tx.ready()) return;
+    if (this.selfAway && (m as { t?: string })?.t === "ping") return;
     try {
       this.tx.send(JSON.stringify(m));
     } catch {
       /* ignore */
     }
   }
-  private shutdown() {
+  private shutdown(why: CloseWhy) {
     if (this.closed) return;
     this.closed = true;
     clearInterval(this.pingTimer);
-    this.closeHandlers.forEach((h) => h());
+    this.closeHandlers.forEach((h) => h(why));
     this.closeHandlers.clear();
+    this.stateHandlers.clear();
   }
+  /** I leave the match on purpose (my own screen handles the result, nobody is notified through onClose) */
   close() {
+    if (this.closed) return;
     this.send({ t: "bye" });
-    this.shutdown();
+    this.closed = true;
+    clearInterval(this.pingTimer);
+    this.closeHandlers.clear();
+    this.stateHandlers.clear();
     try {
       this.tx.close();
     } catch {
@@ -145,6 +195,8 @@ export class Room {
   private handed = false; // the socket now belongs to a relay Link
   private retry = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private myId = "";
+  private myToken = "";
 
   // LAN pairing
   private pair: { peer: Peer; host: boolean } | null = null;
@@ -184,7 +236,8 @@ export class Room {
     this.ws = ws;
     ws.onopen = () => {
       this.retry = 0;
-      this.raw({ k: "join", name: this.name, mode: this.scope.kind, code: this.scope.kind === "code" ? this.scope.code : undefined });
+      if (this.scope.kind === "rand") this.raw({ k: "queue", name: this.name, elo: this.scope.elo });
+      else this.raw({ k: "join", name: this.name, mode: this.scope.kind, code: this.scope.kind === "code" ? this.scope.code : undefined });
     };
     ws.onmessage = (e) => {
       let m: any;
@@ -272,7 +325,12 @@ export class Room {
   // ── server messages ──────────────────────────────────────
   private handle(m: any) {
     switch (m.k) {
+      case "welcome":
+        this.myId = String(m.id ?? "");
+        this.myToken = String(m.token ?? "");
+        break;
       case "joined":
+      case "queued":
         this.ev.onStatus("ready");
         break;
       case "error":
@@ -315,11 +373,12 @@ export class Room {
       }
       case "paired": {
         const peer: Peer = { id: String(m.peer?.id), name: String(m.peer?.name ?? "?") };
+        if (typeof m.peer?.elo === "number" && Number.isFinite(m.peer.elo)) peer.elo = Math.round(m.peer.elo);
         this.pendingOut = null;
         this.incomingFrom = null;
         this.ev.onLinking(peer);
         if (m.mode === "lan") this.startDirect(peer, !!m.host);
-        else this.finishRelay(peer, !!m.host);
+        else this.finishRelay(peer, !!m.host, m.mode === "ranked");
         break;
       }
       case "peerLeft": {
@@ -355,28 +414,185 @@ export class Room {
   }
 
   // ── relay (through the server) ───────────────────────────
-  private finishRelay(peer: Peer, host: boolean) {
-    const ws = this.ws;
-    if (!ws) return;
+  private finishRelay(peer: Peer, host: boolean, ranked = false) {
+    const first = this.ws;
+    if (!first) return;
+    const id = this.myId;
+    const token = this.myToken;
     this.resetPairing();
     this.ws = null;
     this.handed = true;
-    const link = new Link(peer, host, "relay", {
-      send: (s) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ k: "relay", d: s })),
-      close: () => ws.close(),
-      ready: () => ws.readyState === WebSocket.OPEN,
-    });
-    ws.onmessage = (e) => {
+
+    let cur: WebSocket | null = first;
+    let live = true; // `cur` is attached to my seat on the server
+    let closed = false;
+    let attempt = 0;
+    let deadline = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const out: string[] = []; // what I sent while offline
+
+    const raw = (o: unknown): boolean => {
+      if (cur && live && cur.readyState === WebSocket.OPEN) {
+        try {
+          cur.send(JSON.stringify(o));
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      return false;
+    };
+
+    const poke = () => {
+      if (closed || live) return;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (!cur) connect();
+    };
+    const stop = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      document.removeEventListener("visibilitychange", poke);
+      window.removeEventListener("online", poke);
+    };
+    const giveUp = () => {
+      if (closed) return;
+      closed = true;
+      stop();
+      const s = cur;
+      cur = null;
       try {
-        const m = JSON.parse(String(e.data));
-        if (m.k === "relay" && typeof m.d === "string") link.push(m.d);
-        else if (m.k === "peerLeft") link.fail();
+        s?.close();
       } catch {
         /* ignore */
       }
+      link.fail("lost");
     };
-    ws.onclose = () => link.fail();
-    ws.onerror = () => link.fail();
+    const schedule = () => {
+      if (closed || timer) return;
+      const wait = Math.min(3_000, 600 * 2 ** attempt++);
+      timer = setTimeout(() => {
+        timer = null;
+        connect();
+      }, wait);
+    };
+    /** my socket is gone (or silent): hold the match and come back */
+    const lost = (s: WebSocket | null) => {
+      if (closed || !s || cur !== s) return;
+      cur = null;
+      live = false;
+      try {
+        s.close();
+      } catch {
+        /* ignore */
+      }
+      link.setAway("self", true);
+      if (!deadline) deadline = Date.now() + RESUME_MS;
+      schedule();
+    };
+    const attach = (s: WebSocket) => {
+      s.onmessage = (e) => {
+        if (cur !== s) return;
+        let m: any;
+        try {
+          m = JSON.parse(String(e.data));
+        } catch {
+          return;
+        }
+        switch (m?.k) {
+          case "relay":
+            if (typeof m.d === "string") link.push(m.d);
+            break;
+          case "peerLeft":
+            closed = true;
+            stop();
+            link.fail("peerLeft");
+            try {
+              s.close();
+            } catch {
+              /* ignore */
+            }
+            break;
+          case "peerAway":
+            link.setAway("peer", true);
+            break;
+          case "peerBack":
+            link.setAway("peer", false);
+            break;
+          case "resumed":
+            live = true;
+            attempt = 0;
+            deadline = 0;
+            while (out.length) raw({ k: "relay", d: out.shift() });
+            link.setAway("self", false);
+            break;
+          case "resumeFail":
+            giveUp();
+            break;
+        }
+      };
+      s.onclose = () => {
+        if (cur !== s || closed) return;
+        if (live) lost(s);
+        else {
+          cur = null;
+          schedule();
+        }
+      };
+      s.onerror = null;
+    };
+    const connect = () => {
+      if (closed || cur) return;
+      if (Date.now() > deadline) return giveUp();
+      let s: WebSocket;
+      try {
+        s = new WebSocket(`${SERVER_URL}/ws`);
+      } catch {
+        schedule();
+        return;
+      }
+      cur = s;
+      live = false;
+      attach(s);
+      s.onopen = () => {
+        try {
+          s.send(JSON.stringify({ k: "resume", id, token }));
+        } catch {
+          /* ignore */
+        }
+      };
+    };
+
+    const link: Link = new Link(
+      peer,
+      host,
+      "relay",
+      {
+        send: (s) => {
+          if (!raw({ k: "relay", d: s }) && out.length < 300) out.push(s);
+        },
+        close: () => {
+          closed = true;
+          raw({ k: "leave" });
+          stop();
+          const s = cur;
+          cur = null;
+          try {
+            s?.close();
+          } catch {
+            /* ignore */
+          }
+        },
+        ready: () => !closed,
+        stale: () => lost(cur),
+      },
+      ranked,
+    );
+    document.addEventListener("visibilitychange", poke);
+    window.addEventListener("online", poke);
+    attach(first);
     this.ev.onLink(link);
   }
 

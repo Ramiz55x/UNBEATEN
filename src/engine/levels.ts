@@ -14,6 +14,8 @@ export interface Level {
   movetime: number; // ms per move
   hash: number; // MB
   unbeatable?: boolean;
+  /** chance (0 – 1) that the AI plays a random legal move instead of the engine's choice (only for the weakest ELOs) */
+  blunder?: number;
 }
 
 export const LEVELS: Level[] = [
@@ -30,6 +32,63 @@ export const LEVELS: Level[] = [
 ];
 
 export const UNBEATEN_LEVEL = LEVELS[LEVELS.length - 1];
+
+// ──────────────────────────────────────────────────────────────
+//  "Play vs AI" – a custom opponent whose strength is chosen with a slider
+// ──────────────────────────────────────────────────────────────
+export const AI_MIN_ELO = 400;
+export const AI_MAX_ELO = 3200; // the very end of the slider = full strength, no limiter
+export const AI_STEP = 50;
+export const AI_DEFAULT_ELO = 1500;
+/** id used for custom-ELO games (saved games / stats store the number, the ELO is stored next to it) */
+export const CUSTOM_LEVEL_ID = 100;
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+export const clampElo = (elo: number): number => {
+  const n = Number.isFinite(elo) ? elo : AI_DEFAULT_ELO;
+  return clamp(Math.round(n / AI_STEP) * AI_STEP, AI_MIN_ELO, AI_MAX_ELO);
+};
+
+/**
+ * Builds an engine level for any ELO between AI_MIN_ELO and AI_MAX_ELO.
+ *  ≥ 1350  : Stockfish's own Elo limiter (UCI_Elo 1350 – 3190), think time grows with the rating
+ *  < 1350  : Skill Level + a shallow depth cap (+ random slips under 600) – weaker than the limiter can go
+ *  = 3200  : no limiter at all
+ */
+export function customLevel(rawElo: number): Level {
+  const elo = clampElo(rawElo);
+  const base = { id: CUSTOM_LEVEL_ID, key: "lvCustom", elo } as const;
+  if (elo >= AI_MAX_ELO) {
+    return { ...base, elo: AI_MAX_ELO, limitStrength: false, skill: 20, movetime: 3000, hash: 64 };
+  }
+  if (elo >= 1350) {
+    const movetime = Math.round(300 + ((elo - 1350) / (3190 - 1350)) * 2700);
+    return { ...base, limitStrength: true, uciElo: Math.min(elo, 3190), skill: 20, movetime, hash: elo >= 2100 ? 64 : 32 };
+  }
+  const skill = clamp(Math.round((elo - 600) / 100), 0, 7);
+  const depth = elo < 800 ? 1 : elo < 1150 ? 2 : 3;
+  const blunder = elo < 600 ? Math.round(((600 - elo) / 200) * 30) / 100 : 0; // 400 → 30 %, 500 → 15 %
+  return { ...base, limitStrength: false, skill, depth, movetime: Math.round(100 + (elo - AI_MIN_ELO) * 0.3), hash: 16, blunder };
+}
+
+/** Turns a stored level id (+ ELO for custom games) back into a Level. */
+export function levelFor(id: number | undefined, elo?: number): Level {
+  if (id === CUSTOM_LEVEL_ID) return customLevel(elo ?? AI_DEFAULT_ELO);
+  return LEVELS.find((l) => l.id === id) ?? LEVELS[2];
+}
+
+/** Short name of the strength band, shown under the slider */
+export function eloTier(elo: number): "lv1" | "lv2" | "lv3" | "lv4" | "lv5" | "lv6" | "lv7" | "lv8" {
+  if (elo < 800) return "lv1";
+  if (elo < 1200) return "lv2";
+  if (elo < 1550) return "lv3";
+  if (elo < 1900) return "lv4";
+  if (elo < 2300) return "lv5";
+  if (elo < 2700) return "lv6";
+  if (elo < 3050) return "lv7";
+  return "lv8";
+}
 
 /** Used for hints & analysis – always full strength, short. */
 export const HINT_LEVEL: Level = {

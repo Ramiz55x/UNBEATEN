@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { Capacitor } from "@capacitor/core";
 import { CapacitorUpdater } from "@capgo/capacitor-updater";
-import { streamDownload } from "./download";
+import { newDownloadState, streamDownload } from "./download";
 
 /**
  * UNBEATEN update engine
@@ -74,11 +74,11 @@ const isNative = Capacitor.isNativePlatform();
 const isDesktop = typeof window !== "undefined" && !!window.desktop;
 const DEMO = typeof location !== "undefined" ? new URLSearchParams(location.search).get("update-demo") : null;
 
-const LAUNCH_CHECK_MS = 5000; // max time the start-up splash waits for the version check
+const LAUNCH_CHECK_MS = 8000; // max time the start-up splash waits for the version check
 const STALL_MS = 60_000; // no progress for this long = stalled → retry
 const PERIODIC_MS = 15 * 60 * 1000;
 const RESUME_CHECK_MS = 30_000; // coming back to the app re-checks, at most this often
-const RETRY_DELAYS = [20_000, 60_000, 180_000]; // quick re-checks after the server could not be reached
+const RETRY_DELAYS = [5_000, 20_000, 60_000, 180_000]; // quick re-checks after the server could not be reached
 const APPLY_DELAY_MS = 900; // let the 100 % bar be seen before restarting
 
 const withTimeout = <T,>(p: Promise<T>, ms: number) =>
@@ -317,21 +317,26 @@ class UpdateController {
   /** Runs `fn` until it succeeds: waits for the connection, retries with back-off, never gives up. */
   private async withRetry<T>(fn: () => Promise<T>): Promise<T> {
     let attempt = 0;
+    let dead = 0; // consecutive failed attempts that brought no new bytes
     for (;;) {
       if (!navigator.onLine && !DEMO) {
-        this.set({ offline: true });
+        this.set({ offline: true, retrying: false });
         await this.waitOnline();
         this.set({ offline: false });
       }
+      const before = this.s.loaded;
       try {
         const r = await fn();
         this.set({ retrying: false, offline: false, attempt: 0, error: null });
         return r;
       } catch (e) {
         attempt++;
+        dead = this.s.loaded > before ? 0 : dead + 1;
         console.warn(`[update] attempt ${attempt} failed`, e);
-        this.set({ retrying: true, attempt, error: e instanceof Error ? e.message : String(e) });
-        await this.sleepOrOnline(Math.min(30_000, 1500 * 2 ** (attempt - 1)));
+        // navigator.onLine says "online" on a dead Wi-Fi / captive portal → two empty attempts in a row = connection lost
+        const lost = !navigator.onLine || dead >= 2;
+        this.set({ retrying: !lost, offline: lost, attempt, error: e instanceof Error ? e.message : String(e) });
+        await this.sleepOrOnline(Math.min(15_000, 1500 * 2 ** Math.min(dead, 4)));
       }
     }
   }
@@ -414,15 +419,25 @@ class UpdateController {
     }
 
     this.found(remote.version, remote.webSize ?? 0, false);
-    await this.withRetry(() =>
+    const state = newDownloadState(); // survives every retry → a dropped connection continues where it stopped
+    const html = await this.withRetry(() =>
       streamDownload({
         url: `${base}/index.html?v=${encodeURIComponent(remote.version)}`,
         expectedSize: remote.webSize,
         sha256: remote.webChecksum,
         stallMs: 30_000,
+        state,
         onProgress: (l, t) => this.progress(l, t),
       }),
     );
+    // keep the verified copy: even if the connection dies again right before the reload, the new version opens
+    try {
+      const cache = await caches.open("unbeaten-app-v3");
+      const mk = () => new Response(html as BlobPart, { headers: { "content-type": "text/html; charset=utf-8" } });
+      await Promise.all([cache.put(`${base}/`, mk()), cache.put(`${base}/index.html`, mk())]);
+    } catch {
+      /* Cache API unavailable → the reload fetches it again */
+    }
     void navigator.serviceWorker?.getRegistration().then((r) => r?.update());
     this.applyFn = () => {
       try {

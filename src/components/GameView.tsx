@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chess, type Move, type Square } from "chess.js";
 import { Chessboard } from "react-chessboard";
 import type { Engine, SearchInfo } from "../engine/engine";
-import { HINT_LEVEL, type Level } from "../engine/levels";
+import { CUSTOM_LEVEL_ID, HINT_LEVEL, type Level } from "../engine/levels";
 import type { Lang, TKey } from "../lib/i18n";
 import { BOARD_THEMES, saveGame, saveLast, type BoardTheme, type Side } from "../lib/storage";
 import { sfx } from "../lib/sound";
@@ -12,6 +12,8 @@ import { RookMark, Wordmark } from "./Logo";
 import { UpdateBadge } from "./Menu";
 import { CUSTOM_PIECES, PieceSvg, type PieceType } from "./Pieces";
 import { ReviewView } from "./ReviewView";
+import { Avatar } from "./Avatar";
+import { useProfile } from "../lib/profile";
 
 interface Props {
   t: (k: TKey) => string;
@@ -62,6 +64,9 @@ export function material(fen: string) {
   return { byWhite, byBlack, diff: scoreW - scoreB };
 }
 
+/** custom-ELO (AI slider) games must remember their rating, normal levels are identified by id alone */
+const eloOf = (level: Level): number | undefined => (level.id === CUSTOM_LEVEL_ID && level.elo ? level.elo : undefined);
+
 function formatEval(e: { cp?: number; mate?: number } | null) {
   if (!e) return "0.0";
   if (e.mate !== undefined) return `${e.mate > 0 ? "" : "-"}M${Math.abs(e.mate)}`;
@@ -77,6 +82,7 @@ function whiteShare(e: { cp?: number; mate?: number } | null) {
 }
 
 export function GameView({ t, lang, engine, level, playerColor, initialPgn, sound, theme, toggleSound, update, onResult, onExit, onRematch }: Props) {
+  const profile = useProfile();
   const chessRef = useRef(new Chess());
   const token = useRef(0);
   const reported = useRef(false);
@@ -125,7 +131,7 @@ export function GameView({ t, lang, engine, level, playerColor, initialPgn, soun
       setShowOver(true);
       saveGame(null);
       const done = chessRef.current;
-      if (done.history().length > 0) saveLast({ pgn: done.pgn(), level: level.id, playerColor, result, reason, at: Date.now() });
+      if (done.history().length > 0) saveLast({ pgn: done.pgn(), level: level.id, elo: eloOf(level), playerColor, result, reason, at: Date.now() });
       if (!reported.current) {
         reported.current = true;
         onResult(result);
@@ -164,7 +170,7 @@ export function GameView({ t, lang, engine, level, playerColor, initialPgn, soun
   const persist = useCallback(() => {
     const ch = chessRef.current;
     if (ch.isGameOver()) return;
-    saveGame({ pgn: ch.pgn(), fen: ch.fen(), level: level.id, playerColor });
+    saveGame({ pgn: ch.pgn(), fen: ch.fen(), level: level.id, elo: eloOf(level), playerColor });
   }, [level.id, playerColor]);
 
   const runEngine = useCallback(async () => {
@@ -187,10 +193,19 @@ export function GameView({ t, lang, engine, level, playerColor, initialPgn, soun
     setThinking(false);
     if (!res.best) return;
     try {
+      let best = res.best;
+      // very low ELO: sometimes make a random legal move so 400 really plays worse than 600
+      if (level.blunder && Math.random() < level.blunder) {
+        const all = ch.moves({ verbose: true });
+        if (all.length) {
+          const r = all[Math.floor(Math.random() * all.length)];
+          best = r.from + r.to + (r.promotion ?? "");
+        }
+      }
       const mv = ch.move({
-        from: res.best.slice(0, 2),
-        to: res.best.slice(2, 4),
-        promotion: res.best.length > 4 ? res.best[4] : undefined,
+        from: best.slice(0, 2),
+        to: best.slice(2, 4),
+        promotion: best.length > 4 ? best[4] : undefined,
       });
       playSound(mv, true);
       sync();
@@ -330,18 +345,23 @@ export function GameView({ t, lang, engine, level, playerColor, initialPgn, soun
   const topIsEngine = orientation === (playerColor === "w" ? "white" : "black");
 
   const PlayerCard = ({ isEngine }: { isEngine: boolean }) => {
+    const me = profile;
     const color: Side = isEngine ? engineColor : playerColor;
     const captured = color === "w" ? mat.byWhite : mat.byBlack;
     const adv = color === "w" ? mat.diff : -mat.diff;
     return (
       <div className={`player-card ${isEngine && thinking ? "player-card-thinking" : ""} ${boss && isEngine ? "player-card-boss" : ""}`}>
-        <div className="pc-avatar flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-700/70 to-slate-900/80 ring-1 ring-white/15">
-          <PieceSvg type={isEngine ? "r" : "k"} color={color} size={30} />
-        </div>
+        {isEngine ? (
+          <div className="pc-avatar flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-700/70 to-slate-900/80 ring-1 ring-white/15">
+            <PieceSvg type="r" color={color} size={30} />
+          </div>
+        ) : (
+          <Avatar src={me.avatar} size={36} className="pc-avatar" />
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="truncate text-[13px] font-bold text-white">
-              {isEngine ? (boss ? "UNBEATEN" : `${t("engine")} · ${t(level.key as TKey)}`) : t("you")}
+              {isEngine ? (boss ? "UNBEATEN" : `${t("engine")} · ${t(level.key as TKey)}`) : me.name}
             </span>
             {isEngine && (
               <span className="text-[10px] text-sky-300/80" dir="ltr">

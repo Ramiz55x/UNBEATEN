@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Engine } from "./engine/engine";
-import { LEVELS, type Level } from "./engine/levels";
+import { CUSTOM_LEVEL_ID, clampElo, customLevel, levelFor, type Level } from "./engine/levels";
 import { Menu } from "./components/Menu";
 import { GameView } from "./components/GameView";
 import { useI18n } from "./lib/i18n";
@@ -11,6 +11,8 @@ import {
   loadSettings,
   loadStats,
   recordResult,
+  settlePending,
+  type Rating,
   saveGame,
   saveSettings,
   type SavedGame,
@@ -39,8 +41,11 @@ export default function App() {
   const [last, setLast] = useState(loadLast);
   const [screen, setScreen] = useState<"menu" | "game" | "review" | "lobby" | "online">("menu");
   const [game, setGame] = useState<ActiveGame | null>(null);
+  const [rating, setRating] = useState<Rating>(settlePending); // a rated match that was abandoned by closing the app counts as a loss
   const [online, setOnline] = useState(navigator.onLine);
   const [link, setLink] = useState<Link | null>(null);
+  /** set when the lobby is opened from the friends list: the friend's room code */
+  const [lobbyCode, setLobbyCode] = useState<string | null>(null);
   const engineRef = useRef<Engine | null>(null);
   const keyRef = useRef(0);
 
@@ -99,7 +104,7 @@ export default function App() {
   };
 
   const startNew = (s: Settings = settings) => {
-    const level = LEVELS.find((l) => l.id === s.level) ?? LEVELS[2];
+    const level = s.level === CUSTOM_LEVEL_ID ? customLevel(s.aiElo) : levelFor(s.level);
     const color: Side = s.side === "random" ? (Math.random() < 0.5 ? "w" : "b") : s.side;
     void getEngine().newGame();
     saveGame(null);
@@ -108,9 +113,18 @@ export default function App() {
     setScreen("game");
   };
 
+  /** "Play vs AI": own colour + ELO chosen by the player (remembered for next time) */
+  const startAI = (side: Side | "random", elo: number) => {
+    const e = clampElo(elo);
+    const s: Settings = { ...settings, side, aiElo: e, level: CUSTOM_LEVEL_ID };
+    // the normal level list keeps its own selection; only colour + ELO are remembered
+    setSettings({ ...settings, side, aiElo: e });
+    startNew(s);
+  };
+
   const continueGame = () => {
     if (!saved) return;
-    const level = LEVELS.find((l) => l.id === saved.level) ?? LEVELS[2];
+    const level = levelFor(saved.level, saved.elo);
     void getEngine().newGame();
     setGame({ key: ++keyRef.current, level, color: saved.playerColor, pgn: saved.pgn });
     setScreen("game");
@@ -144,7 +158,12 @@ export default function App() {
           t={t}
           lang={lang}
           online={online}
-          onBack={() => setScreen("menu")}
+          rating={rating}
+          initialCode={lobbyCode}
+          onBack={() => {
+            setLobbyCode(null);
+            setScreen("menu");
+          }}
           onLink={(l) => {
             setLink(l);
             setScreen("online");
@@ -160,6 +179,7 @@ export default function App() {
           sound={settings.sound}
           theme={settings.theme}
           toggleSound={toggleSound}
+          onRating={setRating}
           onExit={() => {
             link.close();
             setLink(null);
@@ -172,7 +192,7 @@ export default function App() {
           lang={lang}
           engine={getEngine()}
           pgn={last.pgn}
-          level={LEVELS.find((l) => l.id === last.level) ?? LEVELS[2]}
+          level={levelFor(last.level, last.elo)}
           playerColor={last.playerColor}
           theme={settings.theme}
           onClose={() => setScreen("menu")}
@@ -188,11 +208,20 @@ export default function App() {
           hasSaved={!!saved}
           last={last}
           online={online}
+          rating={rating}
           update={update}
           onPlay={() => startNew()}
+          onPlayAI={startAI}
           onContinue={continueGame}
           onReviewLast={reviewLast}
-          onOnline={() => setScreen("lobby")}
+          onOnline={() => {
+            setLobbyCode(null);
+            setScreen("lobby");
+          }}
+          onPlayFriend={(code) => {
+            setLobbyCode(code);
+            setScreen("lobby");
+          }}
         />
       ) : (
         <GameView
@@ -209,7 +238,7 @@ export default function App() {
           update={update}
           onResult={onResult}
           onExit={exitToMenu}
-          onRematch={() => startNew({ ...settings, level: game.level.id })}
+          onRematch={() => startNew({ ...settings, level: game.level.id, aiElo: game.level.elo ?? settings.aiElo })}
         />
       )}
     </div>

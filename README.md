@@ -15,6 +15,11 @@ Offline chess for Android (APK), Windows (EXE) and the browser, powered by Stock
 - **مراجعة المباراة**: زر في نافذة نهاية المباراة وفي القائمة («مراجعة آخر مباراة») — يحلل Stockfish كل نقلة ويصنّفها (الأفضل / ممتازة / جيدة / دقة ضعيفة / خطأ / خطأ فادح)، مع **دقة اللاعبين** ومنحنى التقييم والتنقل بين النقلات (أزرار + لوحة المفاتيح) وسهم لأفضل نقلة.
 - **أمان**: نسخة Release موقّعة، CSP، تحديثات موثّقة بـ SHA-256 — التفاصيل في [`SECURITY.md`](SECURITY.md).
 
+## الجديد: اللعب ضد الذكاء الاصطناعي + ساعة الأونلاين
+
+- **العب ضد الذكاء الاصطناعي** (زر في القائمة الرئيسية): اختر لونك (أبيض / أسود / عشوائي) ثم حرّك شريط **ELO** من 400 إلى ∞ (أقصى قوة) — أو استخدم أزرار − و +. يُحفظ اختيارك للمرة القادمة. المنطق في `src/engine/levels.ts` (`customLevel`): من 1350 فما فوق يستخدم محدّد Elo الأصلي في Stockfish، ودونه يستخدم Skill Level + عمق محدود (+ نقلات عشوائية أحياناً تحت 600).
+- **ساعة الأونلاين**: لكل لاعب **15 دقيقة** للمباراة كلها؛ من ينتهي وقته أولاً **يخسر**. الثابت `CLOCK_MS` في `src/components/OnlineGame.tsx`. الساعة تعمل عند الطرفين (وضع الكود ووضع نفس الشبكة) بدون أي تعديل على السيرفر.
+
 ## كيف تنشره على GitHub (مرة واحدة فقط)
 
 1. أنشئ مستودعاً جديداً على GitHub وارفع **كل** ملفات المشروع (بما فيها `package-lock.json` و `.github/`).
@@ -81,3 +86,14 @@ Stockfish مرخّص GPLv3 (`public/stockfish/COPYING.txt`) — لذلك يجب 
 - السيرفر في مجلد [`server/`](server/README.md). ضع عنوانه في `online.config.json` (`wss://...`).
 - تبويب **عبر الكود**: العب مع أي صديق بإدخال نفس الكود (الحركات تمر عبر السيرفر).
 - تبويب **نفس الشبكة**: يعرض اللاعبين المتصلين بنفس الراوتر، والمباراة تجري مباشرة بين الهاتفين عبر الراوتر.
+
+## Player profile (new)
+
+Tap your name/photo chip at the top of the main menu to open the profile:
+
+- **Photo** – pick any picture from the device, drag + zoom to crop it. Default = a chess pawn. Shown in games vs the AI and online (the opponent receives a small 160 px JPEG through the match link, no server change needed).
+- **Name** – 2–16 characters, replaces "You" everywhere (game cards, review, lobby, online matches).
+- **Friends** – every player has a permanent 6-digit code. Add a friend by code (name optional), or tap *Add player as friend* after an online match. *Play* opens the lobby inside the friend's room; they appear there while they are on the online screen, then press *Invite*.
+- **Delete account** – confirmation dialog, then every key of `localStorage`, `sessionStorage` and IndexedDB is wiped and the app restarts like a fresh install.
+
+Everything is stored on the device only (`unbeaten.profile` in `localStorage`). Code: `src/lib/profile.ts`, `src/components/ProfileView.tsx`, `src/components/Avatar.tsx`.

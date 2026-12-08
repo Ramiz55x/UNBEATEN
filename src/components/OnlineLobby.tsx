@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Lang, TKey } from "../lib/i18n";
 import { sfx } from "../lib/sound";
-import { defaultName, newCode, Room, validCode, type Link, type Peer, type Scope } from "../online/net";
+import type { Rating } from "../lib/storage";
+import { Room, validCode, type Link, type Peer, type Scope } from "../online/net";
+import { useProfile } from "../lib/profile";
+import { Avatar } from "./Avatar";
 import { IconBack } from "./Icons";
 import { RookMark, Wordmark } from "./Logo";
 
@@ -9,17 +12,22 @@ interface Props {
   t: (k: TKey) => string;
   lang: Lang;
   online: boolean;
+  rating: Rating;
+  /** room code of a friend picked from the friends list */
+  initialCode?: string | null;
   onBack: () => void;
   onLink: (l: Link) => void;
 }
 
 type Phase = { k: "idle" } | { k: "waiting"; peer: Peer } | { k: "linking"; peer: Peer };
 
-export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
-  const myCode = useMemo(newCode, []); // a fresh random code every time the lobby opens
-  const myName = useMemo(() => defaultName(lang), [lang]);
-  const [mode, setMode] = useState<"code" | "lan">("code");
-  const [code, setCode] = useState(myCode);
+export function OnlineLobby({ t, lang, online, rating, initialCode, onBack, onLink }: Props) {
+  const profile = useProfile();
+  const myCode = profile.id; // permanent player code: friends use it to reach you
+  const myName = profile.name;
+  const friendRoom = !!initialCode && validCode(initialCode) && initialCode !== myCode;
+  const [mode, setMode] = useState<"code" | "lan" | "rand">("code");
+  const [code, setCode] = useState(friendRoom ? (initialCode as string) : myCode);
   const [draft, setDraft] = useState("");
   const [status, setStatus] = useState<"connecting" | "ready" | "error" | "unconfigured">("connecting");
   const [peers, setPeers] = useState<Peer[]>([]);
@@ -31,6 +39,8 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
   const handedOver = useRef(false);
   const cb = useRef({ onLink, t });
   cb.current = { onLink, t };
+  const eloRef = useRef(rating.elo);
+  eloRef.current = rating.elo;
 
   // (re)create the room whenever the active code changes
   useEffect(() => {
@@ -38,7 +48,7 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
     setPeers([]);
     setIncoming(null);
     setPhase({ k: "idle" });
-    const scope: Scope = mode === "lan" ? { kind: "lan" } : { kind: "code", code };
+    const scope: Scope = mode === "lan" ? { kind: "lan" } : mode === "rand" ? { kind: "rand", elo: eloRef.current } : { kind: "code", code };
     const room = new Room(scope, myName, {
       onStatus: setStatus,
       onPeers: setPeers,
@@ -144,6 +154,33 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
 
         <h2 className="text-center text-xl font-extrabold text-white">{t("onlineTitle")}</h2>
 
+        {mode === "rand" ? (
+          <section className="flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-white/5 px-4 py-8 text-center">
+            <span className="think-dots">
+              <i />
+              <i />
+              <i />
+            </span>
+            <p className="text-lg font-extrabold text-white">{phase.k === "linking" ? t("foundOpponent") : t("searching")}</p>
+            <p className="text-xs text-slate-300">{phase.k === "linking" ? `${phase.peer.name} — ${t("linking")}` : t("searchingSub")}</p>
+            <p className="text-sm font-bold text-sky-200">
+              {t("yourRating")}: <span dir="ltr">{rating.elo}</span>
+            </p>
+            {phase.k !== "linking" && (
+              <button
+                className="ghost-btn"
+                onClick={() => {
+                  sfx.click();
+                  setMode("code");
+                }}
+              >
+                {t("cancel")}
+              </button>
+            )}
+          </section>
+        ) : (
+          <>
+
         <div className="grid shrink-0 grid-cols-2 gap-1 rounded-2xl border border-white/10 bg-white/5 p-1">
           {(["code", "lan"] as const).map((k) => (
             <button
@@ -160,6 +197,26 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
             </button>
           ))}
         </div>
+
+        {mode === "code" && (
+          <section className="shrink-0 rounded-2xl border border-sky-300/25 bg-sky-300/10 p-3 text-center">
+            <p className="mb-2 text-xs font-bold text-sky-100">
+              {t("yourRating")}: <span dir="ltr" className="text-base font-black text-white">{rating.elo}</span>
+            </p>
+            <button
+              className="play-btn !py-3"
+              disabled={busy || !online || status === "unconfigured"}
+              onClick={() => {
+                sfx.click();
+                setNote(null);
+                setMode("rand");
+              }}
+            >
+              {t("randomPlay")}
+            </button>
+            <p className="mt-2 text-[11px] text-slate-300">{t("randomSub")}</p>
+          </section>
+        )}
 
         {/* my code */}
         {mode === "code" && (
@@ -221,16 +278,20 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
           </div>
           <div className="mt-2 flex flex-col gap-2">
             <div className="player-card">
+              <Avatar src={profile.avatar} size={30} />
               <span className="truncate text-[13px] font-bold text-white">
                 {myName} <span className="text-slate-400">({t("you")})</span>
               </span>
             </div>
             {peers.length === 0 && (
-              <p className="px-1 py-3 text-center text-xs text-slate-400">{mode === "lan" ? t("lanEmpty") : t("waitingFriend")}</p>
+              <p className="px-1 py-3 text-center text-xs text-slate-400">{mode === "lan" ? t("lanEmpty") : friendRoom && code === initialCode ? t("friendRoomHint") : t("waitingFriend")}</p>
             )}
             {peers.map((p) => (
               <div key={p.id} className="player-card justify-between">
-                <span className="truncate text-[13px] font-bold text-white">{p.name}</span>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Avatar src={null} size={30} />
+                  <span className="truncate text-[13px] font-bold text-white">{p.name}</span>
+                </span>
                 <button className="ctl-btn !px-4 !py-1.5 text-xs" disabled={busy} onClick={() => invite(p)}>
                   {t("invite")}
                 </button>
@@ -253,7 +314,10 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
         )}
         {note && <div className="rounded-xl border border-rose-300/25 bg-rose-300/10 px-3 py-2 text-center text-xs font-semibold text-rose-100">{t(note)}</div>}
 
+        <p className="text-center text-[11px] font-bold text-sky-300/90">⏱ {t("timeRule")}</p>
         <p className="pb-2 text-center text-[10px] leading-relaxed text-slate-500">{mode === "lan" ? t("lanPrivacy") : t("onlinePrivacy")}</p>
+          </>
+        )}
       </div>
 
       {incoming && (

@@ -1,13 +1,17 @@
 import { useState } from "react";
 import { LEVELS } from "../engine/levels";
+import { AiSetup } from "./AiSetup";
 import type { Lang, TKey } from "../lib/i18n";
 import { sfx } from "../lib/sound";
-import { BOARD_THEMES, type BoardTheme, type FinishedGame, type Settings, type Stats } from "../lib/storage";
+import { BOARD_THEMES, type BoardTheme, type FinishedGame, type Rating, type Settings, type Side, type Stats } from "../lib/storage";
 import type { UpdateApi } from "../lib/updater";
 import { BUILD_ID } from "../lib/updater";
 import { IconChart, IconClose, IconDice, IconGear, IconPlay, IconShield, IconSoundOff, IconSoundOn } from "./Icons";
 import { Emblem, Wordmark } from "./Logo";
 import { PieceSvg } from "./Pieces";
+import { Avatar } from "./Avatar";
+import { ProfileView } from "./ProfileView";
+import { useProfile } from "../lib/profile";
 
 interface Props {
   t: (k: TKey) => string;
@@ -19,15 +23,22 @@ interface Props {
   hasSaved: boolean;
   last: FinishedGame | null;
   online: boolean;
+  rating: Rating;
   update: UpdateApi;
   onPlay: () => void;
+  onPlayAI: (side: Side | "random", elo: number) => void;
   onContinue: () => void;
   onReviewLast: () => void;
   onOnline: () => void;
+  /** open the online lobby inside a friend's room */
+  onPlayFriend: (code: string) => void;
 }
 
-export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved, last, online, update, onPlay, onContinue, onReviewLast, onOnline }: Props) {
+export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved, last, online, rating, update, onPlay, onPlayAI, onContinue, onReviewLast, onOnline, onPlayFriend }: Props) {
+  const profile = useProfile();
+  const [showProfile, setShowProfile] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showAi, setShowAi] = useState(false);
   const selected = LEVELS.find((l) => l.id === settings.level)!;
   const unb = LEVELS[LEVELS.length - 1];
   const pick = (s: Settings) => {
@@ -47,6 +58,14 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
             <UpdateBadge t={t} update={update} />
           </div>
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => (sfx.click(), setShowProfile(true))}
+              className="flex h-10 max-w-[150px] items-center gap-2 rounded-full border border-white/10 bg-white/5 py-1 ps-1 pe-3 transition hover:bg-white/10 active:scale-95"
+              aria-label={t("profile")}
+            >
+              <Avatar src={profile.avatar} size={30} className="!rounded-full" />
+              <span className="truncate text-[12px] font-bold text-white">{profile.name}</span>
+            </button>
             <button onClick={() => (sfx.click(), setSettings({ ...settings, sound: !settings.sound }))} className="icon-btn" aria-label={t("sound")}>
               {settings.sound ? <IconSoundOn size={18} /> : <IconSoundOff size={18} />}
             </button>
@@ -143,6 +162,10 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
               <span className="opacity-90">{t(selected.key as TKey)}</span>
             </button>
 
+            <button onClick={() => (sfx.click(), setShowAi(true))} className="ghost-btn ghost-btn-accent">
+              {t("playAI")}
+            </button>
+
             <button
               onClick={() => {
                 if (!online) return;
@@ -154,6 +177,11 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
             >
               {t("playFriend")}
               {!online && <span className="ms-2 text-[10px] opacity-70">· {t("needNet")}</span>}
+              {online && (
+                <span className="ms-2 text-[11px] opacity-80" dir="ltr">
+                  · {rating.elo}
+                </span>
+              )}
             </button>
 
             {(hasSaved || (last && last.pgn)) && (
@@ -182,6 +210,34 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
           </section>
         </div>
       </div>
+
+      {showAi && (
+        <AiSetup
+          t={t}
+          lang={lang}
+          initialSide={settings.side}
+          initialElo={settings.aiElo}
+          onClose={() => setShowAi(false)}
+          onStart={(side, elo) => {
+            setShowAi(false);
+            onPlayAI(side, elo);
+          }}
+        />
+      )}
+
+      {showProfile && (
+        <ProfileView
+          t={t}
+          lang={lang}
+          rating={rating}
+          online={online}
+          onClose={() => setShowProfile(false)}
+          onPlayFriend={(code) => {
+            setShowProfile(false);
+            onPlayFriend(code);
+          }}
+        />
+      )}
 
       {showSettings && (
         <SettingsModal t={t} lang={lang} setLang={setLang} settings={settings} setSettings={setSettings} onClose={() => setShowSettings(false)} />
