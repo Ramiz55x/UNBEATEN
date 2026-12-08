@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Lang, TKey } from "../lib/i18n";
 import { sfx } from "../lib/sound";
-import { defaultName, newCode, Room, validCode, type Link, type Peer } from "../online/net";
+import { defaultName, newCode, Room, validCode, type Link, type Peer, type Scope } from "../online/net";
 import { IconBack } from "./Icons";
 import { RookMark, Wordmark } from "./Logo";
 
@@ -18,9 +18,10 @@ type Phase = { k: "idle" } | { k: "waiting"; peer: Peer } | { k: "linking"; peer
 export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
   const myCode = useMemo(newCode, []); // a fresh random code every time the lobby opens
   const myName = useMemo(() => defaultName(lang), [lang]);
+  const [mode, setMode] = useState<"code" | "lan">("code");
   const [code, setCode] = useState(myCode);
   const [draft, setDraft] = useState("");
-  const [status, setStatus] = useState<"connecting" | "ready" | "error">("connecting");
+  const [status, setStatus] = useState<"connecting" | "ready" | "error" | "unconfigured">("connecting");
   const [peers, setPeers] = useState<Peer[]>([]);
   const [incoming, setIncoming] = useState<Peer | null>(null);
   const [phase, setPhase] = useState<Phase>({ k: "idle" });
@@ -37,7 +38,8 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
     setPeers([]);
     setIncoming(null);
     setPhase({ k: "idle" });
-    const room = new Room(code, myName, {
+    const scope: Scope = mode === "lan" ? { kind: "lan" } : { kind: "code", code };
+    const room = new Room(scope, myName, {
       onStatus: setStatus,
       onPeers: setPeers,
       onInvite: (p) => {
@@ -69,7 +71,7 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
       room.close();
       roomRef.current = null;
     };
-  }, [code, online, myName]);
+  }, [code, mode, online, myName]);
 
   useEffect(() => {
     if (!note) return;
@@ -105,7 +107,15 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
 
   const busy = phase.k !== "idle";
   const inOwnRoom = code === myCode;
-  const statusText = !online ? t("needNet") : status === "ready" ? t("connReady") : status === "error" ? t("connError") : t("connServer");
+  const statusText = !online
+    ? t("needNet")
+    : status === "unconfigured"
+      ? t("serverNotSet")
+      : status === "ready"
+        ? t("connReady")
+        : status === "error"
+          ? t("connError")
+          : t("connServer");
 
   return (
     <div className="relative h-full w-full overflow-hidden">
@@ -134,7 +144,25 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
 
         <h2 className="text-center text-xl font-extrabold text-white">{t("onlineTitle")}</h2>
 
+        <div className="grid shrink-0 grid-cols-2 gap-1 rounded-2xl border border-white/10 bg-white/5 p-1">
+          {(["code", "lan"] as const).map((k) => (
+            <button
+              key={k}
+              disabled={busy}
+              onClick={() => {
+                if (mode === k) return;
+                sfx.click();
+                setMode(k);
+              }}
+              className={`rounded-xl px-3 py-2 text-[13px] font-bold transition ${mode === k ? "bg-sky-400/90 text-slate-950" : "text-slate-300"}`}
+            >
+              {k === "code" ? t("tabCode") : t("tabLan")}
+            </button>
+          ))}
+        </div>
+
         {/* my code */}
+        {mode === "code" && (
         <section className="rounded-2xl border border-white/10 bg-white/5 p-4 text-center">
           <h3 className="section-title">{t("yourCode")}</h3>
           <div className="mt-1 flex items-center justify-center gap-3">
@@ -146,8 +174,10 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
             </button>
           </div>
         </section>
+        )}
 
         {/* enter friend's code */}
+        {mode === "code" && (
         <section>
           <h3 className="section-title">{t("enterCode")}</h3>
           <div className="flex gap-2" dir="ltr">
@@ -171,12 +201,19 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
             </button>
           )}
         </section>
+        )}
 
         {/* players in this room */}
         <section className="min-h-0">
           <div className="flex items-center justify-between">
             <h3 className="section-title !mb-0">
-              {t("playersHere")} · <span dir="ltr">{code}</span>
+              {mode === "lan" ? t("lanPlayers") : t("playersHere")}
+              {mode === "code" && (
+                <>
+                  {" "}
+                  · <span dir="ltr">{code}</span>
+                </>
+              )}
             </h3>
             <button className="text-[11px] font-bold text-sky-300" onClick={() => roomRef.current?.refresh()}>
               {t("refresh")}
@@ -188,7 +225,9 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
                 {myName} <span className="text-slate-400">({t("you")})</span>
               </span>
             </div>
-            {peers.length === 0 && <p className="px-1 py-3 text-center text-xs text-slate-400">{t("waitingFriend")}</p>}
+            {peers.length === 0 && (
+              <p className="px-1 py-3 text-center text-xs text-slate-400">{mode === "lan" ? t("lanEmpty") : t("waitingFriend")}</p>
+            )}
             {peers.map((p) => (
               <div key={p.id} className="player-card justify-between">
                 <span className="truncate text-[13px] font-bold text-white">{p.name}</span>
@@ -214,7 +253,7 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
         )}
         {note && <div className="rounded-xl border border-rose-300/25 bg-rose-300/10 px-3 py-2 text-center text-xs font-semibold text-rose-100">{t(note)}</div>}
 
-        <p className="pb-2 text-center text-[10px] leading-relaxed text-slate-500">{t("onlinePrivacy")}</p>
+        <p className="pb-2 text-center text-[10px] leading-relaxed text-slate-500">{mode === "lan" ? t("lanPrivacy") : t("onlinePrivacy")}</p>
       </div>
 
       {incoming && (
@@ -237,6 +276,8 @@ export function OnlineLobby({ t, lang, online, onBack, onLink }: Props) {
                 onClick={() => {
                   sfx.click();
                   roomRef.current?.accept(incoming.id);
+                  setPhase({ k: "linking", peer: incoming });
+                  setIncoming(null);
                 }}
               >
                 {t("accept")}

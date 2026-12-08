@@ -318,6 +318,7 @@ export function OnlineGame({ t, lang, engine, link, sound, theme, toggleSound, o
           <div className="flex items-center gap-2">
             <span className="truncate text-[13px] font-bold text-white">{isOpp ? oppName : t("you")}</span>
             {((isOpp && !link.isHost) || (!isOpp && link.isHost)) && <span className="text-[10px] text-sky-300/80">{t("host")}</span>}
+            {isOpp && <span className="text-[10px] text-emerald-300/80">· {link.via === "lan" ? t("viaLan") : t("viaServer")}</span>}
           </div>
           <div className="flex h-4 items-center gap-1 text-slate-300" dir="ltr">
             <span className="flex items-center">

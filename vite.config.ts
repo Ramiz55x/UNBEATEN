@@ -1,3 +1,4 @@
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import tailwindcss from "@tailwindcss/vite";
@@ -8,10 +9,21 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+/** Wispbyte server address from online.config.json → allowed in connect-src (WebSocket). */
+function serverOrigin(): string {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.resolve(__dirname, "online.config.json"), "utf8")).serverUrl as string;
+    const u = new URL(String(raw).trim().replace(/^http/i, "ws"));
+    return `wss://${u.host}`;
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Content-Security-Policy for production builds (web, Android, Windows).
  * The app is 100 % local: it may only load its own files, run its own WebAssembly
- * (Stockfish) and ask GitHub Pages for `version.json` (update check). Nothing else.
+ * (Stockfish), ask GitHub Pages for `version.json` (update check) and talk to your own game server (online.config.json).
  */
 const CSP = [
   "default-src 'self'",
@@ -20,7 +32,7 @@ const CSP = [
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "media-src 'none'",
-  "connect-src 'self' https://*.github.io https://ntfy.sh",
+  `connect-src 'self' https://*.github.io ${serverOrigin()}`.trim(),
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "object-src 'none'",

@@ -45,6 +45,8 @@ export interface UpdateSnapshot {
   launch: boolean;
   /** the user chose to continue while the update keeps downloading */
   dismissed: boolean;
+  /** why the last check / download failed ("unreachable" | "unverified" | technical message) – null when fine */
+  error: string | null;
 }
 
 export interface UpdateApi extends UpdateSnapshot {
@@ -56,6 +58,8 @@ export interface UpdateApi extends UpdateSnapshot {
   apply: () => void;
   /** leave the update page; the download continues in the background */
   skip: () => void;
+  /** check for an update right now (manual retry) */
+  recheck: () => void;
 }
 
 export const BUILD_ID = import.meta.env.VITE_BUILD_ID || "dev";
@@ -73,6 +77,8 @@ const DEMO = typeof location !== "undefined" ? new URLSearchParams(location.sear
 const LAUNCH_CHECK_MS = 5000; // max time the start-up splash waits for the version check
 const STALL_MS = 60_000; // no progress for this long = stalled → retry
 const PERIODIC_MS = 15 * 60 * 1000;
+const RESUME_CHECK_MS = 30_000; // coming back to the app re-checks, at most this often
+const RETRY_DELAYS = [20_000, 60_000, 180_000]; // quick re-checks after the server could not be reached
 const APPLY_DELAY_MS = 900; // let the 100 % bar be seen before restarting
 
 const withTimeout = <T,>(p: Promise<T>, ms: number) =>
@@ -116,6 +122,7 @@ const INITIAL: UpdateSnapshot = {
   coarse: false,
   launch: true,
   dismissed: false,
+  error: null,
 };
 
 class UpdateController {
@@ -130,6 +137,9 @@ class UpdateController {
   private nextFn: (() => void) | null = null;
   private lastTick = 0;
   private lastLoaded = 0;
+  private lastCheck = 0;
+  private retryIdx = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   subscribe = (fn: () => void) => {
     this.subs.add(fn);
@@ -152,6 +162,14 @@ class UpdateController {
 
     window.addEventListener("online", () => void this.check());
     setInterval(() => void this.check(), PERIODIC_MS);
+    // Phones keep the app alive in the background for days and freeze its timers, so a start-up check and a
+    // 15-minute timer are not enough: check again every time the player comes back to the app.
+    const resume = () => {
+      if (document.hidden || Date.now() - this.lastCheck < RESUME_CHECK_MS) return;
+      void this.check();
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
 
     // Offline at launch → no check, no update page: the game simply opens.
     if (!navigator.onLine && !DEMO) {
@@ -176,6 +194,12 @@ class UpdateController {
 
   skip = () => this.set({ dismissed: true, launch: false });
 
+  /** manual "check now" (the status line in the menu) */
+  recheck = () => {
+    this.retryIdx = 0;
+    void this.check();
+  };
+
   // ───────────────────────── check ─────────────────────────
   async check() {
     if (this.running) return;
@@ -189,6 +213,7 @@ class UpdateController {
       return;
     }
     this.running = true;
+    this.lastCheck = Date.now();
     try {
       if (DEMO) await this.runDemo();
       else if (isDesktop) this.runDesktop();
@@ -196,20 +221,32 @@ class UpdateController {
       else await this.runWeb();
     } catch (e) {
       console.warn("[update] check failed", e);
-      this.finish("idle");
+      this.finish("idle", e instanceof Error ? e.message : String(e));
     } finally {
       this.running = false;
     }
   }
 
-  private finish(state: UpdateState) {
-    this.set({ state, launch: false, retrying: false, offline: false, attempt: 0 });
+  private finish(state: UpdateState, error: string | null = null) {
+    this.set({ state, launch: false, retrying: false, offline: false, attempt: 0, error });
+    // the version file could not be fetched (weak signal, GitHub hiccup…): try again soon instead of in 15 minutes
+    if (error === "unreachable" || (error && state === "idle")) this.scheduleRetry();
+    else this.retryIdx = 0;
+  }
+
+  private scheduleRetry() {
+    if (this.retryTimer || this.retryIdx >= RETRY_DELAYS.length) return;
+    const wait = RETRY_DELAYS[this.retryIdx++];
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.check();
+    }, wait);
   }
 
   private found(version: string, total: number, coarse: boolean) {
     this.lastTick = 0;
     this.lastLoaded = 0;
-    this.set({ state: "downloading", version, total, loaded: 0, percent: 0, speed: 0, coarse, retrying: false, offline: false, attempt: 0 });
+    this.set({ state: "downloading", version, total, loaded: 0, percent: 0, speed: 0, coarse, retrying: false, offline: false, attempt: 0, error: null });
   }
 
   private progress(loaded: number, total: number) {
@@ -227,7 +264,7 @@ class UpdateController {
 
   private completed() {
     const total = this.s.total || this.s.loaded;
-    this.set({ state: "ready", percent: 100, loaded: total, total, speed: 0, retrying: false, offline: false, attempt: 0 });
+    this.set({ state: "ready", percent: 100, loaded: total, total, speed: 0, retrying: false, offline: false, attempt: 0, error: null });
     this.maybeApply();
   }
 
@@ -288,12 +325,12 @@ class UpdateController {
       }
       try {
         const r = await fn();
-        this.set({ retrying: false, offline: false, attempt: 0 });
+        this.set({ retrying: false, offline: false, attempt: 0, error: null });
         return r;
       } catch (e) {
         attempt++;
         console.warn(`[update] attempt ${attempt} failed`, e);
-        this.set({ retrying: true, attempt });
+        this.set({ retrying: true, attempt, error: e instanceof Error ? e.message : String(e) });
         await this.sleepOrOnline(Math.min(30_000, 1500 * 2 ** (attempt - 1)));
       }
     }
@@ -301,15 +338,17 @@ class UpdateController {
 
   // ───────────────────── Android / Capacitor ─────────────────────
   private async runNative() {
-    if (!UPDATE_URL) return this.finish("idle");
+    if (!UPDATE_URL) return this.finish("idle", "no-url"); // the APK was built without VITE_UPDATE_URL
     this.set({ state: "checking" });
-    const remote = await fetchRemote(UPDATE_URL, this.s.launch ? LAUNCH_CHECK_MS : 8000);
+    // a long start-up splash must not eat the whole time budget: the first try is short, the next ones are patient
+    let remote = await fetchRemote(UPDATE_URL, this.s.launch ? LAUNCH_CHECK_MS : 8000);
+    if (!remote && !this.s.launch) remote = await fetchRemote(UPDATE_URL, 8000);
     const cur = await CapacitorUpdater.current();
     const curVersion = cur.bundle.version === "builtin" ? BUILD_ID : cur.bundle.version;
-    if (!remote) return this.finish("idle");
+    if (!remote) return this.finish("idle", "unreachable");
     if (remote.version === curVersion) return this.finish("uptodate");
     // Never install code that cannot be verified: no checksum → no update.
-    if (!remote.checksum) return this.finish("idle");
+    if (!remote.checksum) return this.finish("idle", "unverified");
 
     this.found(remote.version, remote.size ?? 0, true);
     const bundle = await this.withRetry(() => this.downloadNative(remote));
@@ -327,6 +366,9 @@ class UpdateController {
     } catch {
       /* list() unavailable → just download */
     }
+
+    // Capgo: "ensure the download occurs while the app is active, or it may fail" → wait until the app is in front
+    while (document.hidden) await new Promise<void>((r) => setTimeout(r, 1000));
 
     let last = Date.now();
     const onVisible = () => {
@@ -362,7 +404,7 @@ class UpdateController {
     this.set({ state: "checking" });
     const base = `${location.origin}${location.pathname.replace(/[^/]*$/, "").replace(/\/$/, "")}`;
     const remote = await fetchRemote(base, this.s.launch ? LAUNCH_CHECK_MS : 8000);
-    if (!remote) return this.finish("idle");
+    if (!remote) return this.finish("idle", "unreachable");
     if (remote.version === BUILD_ID) return this.finish("uptodate");
     // guard against a reload loop if a CDN keeps serving the old build
     try {
@@ -484,6 +526,6 @@ export function useAutoUpdate(idle: boolean): UpdateApi {
   return useMemo(() => {
     const active = isActive(snap);
     const blocking = snap.launch && !snap.dismissed && (snap.state === "checking" || active);
-    return { ...snap, active, blocking, apply: updater.apply, skip: updater.skip };
+    return { ...snap, active, blocking, apply: updater.apply, skip: updater.skip, recheck: updater.recheck };
   }, [snap]);
 }

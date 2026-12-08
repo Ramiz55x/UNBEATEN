@@ -290,6 +290,22 @@ export function UpdateBadge({
         {t("update_apply")}
       </button>
     );
-  if (update.state === "uptodate") return <span className="text-slate-500">✓ {t("update_uptodate")}</span>;
+  if (update.state === "uptodate")
+    return (
+      <button onClick={update.recheck} className="text-slate-500">
+        ✓ {t("update_uptodate")}
+      </button>
+    );
+  if (update.state === "idle" && update.error)
+    return (
+      <button onClick={update.recheck} className="text-amber-300 underline decoration-dotted">
+        {t("update_failed")}
+        {update.error !== "unreachable" && (
+          <bdi dir="ltr" className="ms-1 text-[10px] opacity-70">
+            ({update.error.slice(0, 40)})
+          </bdi>
+        )}
+      </button>
+    );
   return null;
 }
