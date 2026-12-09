@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { CapacitorUpdater } from "@capgo/capacitor-updater";
 import { newDownloadState, streamDownload } from "./download";
 
@@ -66,6 +66,10 @@ export const BUILD_ID = import.meta.env.VITE_BUILD_ID || "dev";
 // Updates are only ever fetched over HTTPS – a plain-http URL is ignored.
 const RAW_URL = (import.meta.env.VITE_UPDATE_URL || "").replace(/\/$/, "");
 const UPDATE_URL = /^https:\/\//.test(RAW_URL) ? RAW_URL : "";
+// Second channel for the phone: the same files attached to the latest GitHub Release (the channel the Windows app
+// already uses and that is known to work). Whichever channel published the newer build wins.
+const RAW_REL = (import.meta.env.VITE_RELEASE_URL || "").replace(/\/$/, "");
+const RELEASE_URL = /^https:\/\//.test(RAW_REL) ? RAW_REL : "";
 
 const SAFE_VERSION = /^[A-Za-z0-9._-]{1,64}$/;
 const SAFE_SHA256 = /^[a-f0-9]{64}$/i;
@@ -86,6 +90,10 @@ const withTimeout = <T,>(p: Promise<T>, ms: number) =>
 
 interface RemoteInfo {
   version: string;
+  /** where bundle.zip lives (the channel this info came from) */
+  base: string;
+  /** publish time (unix seconds) – used to pick the newest channel */
+  time: number;
   /** SHA-256 of bundle.zip, published by the build pipeline */
   checksum?: string;
   /** size of bundle.zip in bytes (Android OTA) */
@@ -104,10 +112,48 @@ async function fetchRemote(base: string, timeout = 8000): Promise<RemoteInfo | n
     if (!res.ok) return null;
     const j = (await res.json()) as Record<string, unknown>;
     if (typeof j.version !== "string" || !SAFE_VERSION.test(j.version)) return null;
-    return { version: j.version, checksum: sha(j.checksum), size: posInt(j.size), webSize: posInt(j.webSize), webChecksum: sha(j.webChecksum) };
+    return parseRemote(base, j);
   } catch {
     return null;
   }
+}
+
+function parseRemote(base: string, j: Record<string, unknown>): RemoteInfo | null {
+  if (typeof j.version !== "string" || !SAFE_VERSION.test(j.version)) return null;
+  return {
+    version: j.version,
+    base,
+    time: posInt(j.time) ?? 0,
+    checksum: sha(j.checksum),
+    size: posInt(j.size),
+    webSize: posInt(j.webSize),
+    webChecksum: sha(j.webChecksum),
+  };
+}
+
+/** Native HTTP (no CORS / CSP involved) – used for the GitHub Release channel, which redirects to another host. */
+async function fetchRemoteNative(base: string, timeout = 10000): Promise<RemoteInfo | null> {
+  try {
+    const res = await withTimeout(
+      CapacitorHttp.get({ url: `${base}/version.json`, headers: { "Cache-Control": "no-cache" }, connectTimeout: timeout, readTimeout: timeout }),
+      timeout + 2000,
+    );
+    if (res.status < 200 || res.status >= 300) return null;
+    const j = (typeof res.data === "string" ? JSON.parse(res.data) : res.data) as Record<string, unknown>;
+    return j && typeof j === "object" ? parseRemote(base, j) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Asks both channels at once and returns the most recently published build. */
+async function fetchNewest(timeout: number): Promise<RemoteInfo | null> {
+  const jobs: Promise<RemoteInfo | null>[] = [];
+  if (UPDATE_URL) jobs.push(fetchRemote(UPDATE_URL, timeout));
+  if (RELEASE_URL) jobs.push(fetchRemoteNative(RELEASE_URL, timeout));
+  const found = (await Promise.all(jobs)).filter((r): r is RemoteInfo => !!r);
+  if (!found.length) return null;
+  return found.reduce((a, b) => (b.time > a.time ? b : a));
 }
 
 const INITIAL: UpdateSnapshot = {
@@ -343,11 +389,11 @@ class UpdateController {
 
   // ───────────────────── Android / Capacitor ─────────────────────
   private async runNative() {
-    if (!UPDATE_URL) return this.finish("idle", "no-url"); // the APK was built without VITE_UPDATE_URL
+    if (!UPDATE_URL && !RELEASE_URL) return this.finish("idle", "no-url"); // the APK was built without an update address
     this.set({ state: "checking" });
     // a long start-up splash must not eat the whole time budget: the first try is short, the next ones are patient
-    let remote = await fetchRemote(UPDATE_URL, this.s.launch ? LAUNCH_CHECK_MS : 8000);
-    if (!remote && !this.s.launch) remote = await fetchRemote(UPDATE_URL, 8000);
+    let remote = await fetchNewest(this.s.launch ? LAUNCH_CHECK_MS : 8000);
+    if (!remote && !this.s.launch) remote = await fetchNewest(8000);
     const cur = await CapacitorUpdater.current();
     const curVersion = cur.bundle.version === "builtin" ? BUILD_ID : cur.bundle.version;
     if (!remote) return this.finish("idle", "unreachable");
@@ -393,7 +439,7 @@ class UpdateController {
           if (Date.now() - last > STALL_MS) rej(new Error("stalled"));
         }, 5000);
       });
-      const dl = CapacitorUpdater.download({ url: `${UPDATE_URL}/bundle.zip`, version: remote.version, checksum: remote.checksum });
+      const dl = CapacitorUpdater.download({ url: `${remote.base}/bundle.zip`, version: remote.version, checksum: remote.checksum });
       dl.catch(() => undefined); // a late rejection after a stall must not become "unhandled"
       return await Promise.race([dl, stall]);
     } finally {
