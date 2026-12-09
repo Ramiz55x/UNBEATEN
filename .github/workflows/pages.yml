@@ -32,10 +32,17 @@ jobs:
         env:
           VITE_BUILD_ID: ${{ github.sha }}
           VITE_UPDATE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          VITE_RELEASE_URL: https://github.com/${{ github.repository }}/releases/latest/download
         run: |
           npx vite build --base=./
-          echo "{\"version\":\"${GITHUB_SHA}\"}" > dist/version.json
-          (cd dist && zip -qr ../bundle.zip .)
+          # bundle first (without version.json), then publish its SHA-256 so apps can verify the download
+          (cd dist && zip -qr ../bundle.zip . -x version.json)
+          CHECKSUM=$(sha256sum bundle.zip | cut -d' ' -f1)
+          SIZE=$(stat -c%s bundle.zip)
+          WEB_SIZE=$(stat -c%s dist/index.html)
+          WEB_SUM=$(sha256sum dist/index.html | cut -d' ' -f1)
+          # size / webSize let the update page show "55 KB / 500 KB"; checksums let the apps verify the download
+          echo "{\"version\":\"${GITHUB_SHA}\",\"time\":$(date +%s),\"checksum\":\"${CHECKSUM}\",\"size\":${SIZE},\"webSize\":${WEB_SIZE},\"webChecksum\":\"${WEB_SUM}\"}" > dist/version.json
           mv bundle.zip dist/bundle.zip
           touch dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
