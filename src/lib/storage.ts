@@ -107,13 +107,14 @@ export interface Rating {
   d: number;
   l: number;
 }
-export const START_ELO = 1200;
+export const START_ELO = 50;
+export const MIN_ELO = 0;
 const RATING_KEY = "unbeaten.rating";
 
 export const loadRating = (): Rating => {
   const r = get<Partial<Rating>>(RATING_KEY, {});
   const num = (v: unknown, f: number) => (typeof v === "number" && Number.isFinite(v) ? v : f);
-  return { elo: Math.max(100, Math.round(num(r.elo, START_ELO))), games: num(r.games, 0), w: num(r.w, 0), d: num(r.d, 0), l: num(r.l, 0) };
+  return { elo: Math.max(MIN_ELO, Math.round(num(r.elo, START_ELO))), games: num(r.games, 0), w: num(r.w, 0), d: num(r.d, 0), l: num(r.l, 0) };
 };
 
 export const eloChange = (mine: number, opp: number, result: "w" | "d" | "l", games: number): number => {
@@ -127,7 +128,7 @@ export const eloChange = (mine: number, opp: number, result: "w" | "d" | "l", ga
 export const applyRated = (oppElo: number, result: "w" | "d" | "l"): { rating: Rating; delta: number } => {
   const cur = loadRating();
   let delta = eloChange(cur.elo, oppElo, result, cur.games);
-  const elo = Math.max(100, cur.elo + delta);
+  const elo = Math.max(MIN_ELO, cur.elo + delta);
   delta = elo - cur.elo;
   const rating: Rating = { ...cur, elo, games: cur.games + 1, [result]: cur[result] + 1 };
   set(RATING_KEY, rating);

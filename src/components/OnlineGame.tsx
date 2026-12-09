@@ -4,7 +4,7 @@ import { Chessboard } from "react-chessboard";
 import type { Engine } from "../engine/engine";
 import { LEVELS } from "../engine/levels";
 import type { Lang, TKey } from "../lib/i18n";
-import { BOARD_THEMES, applyRated, loadRating, savePending, type BoardTheme, type Rating, type Side } from "../lib/storage";
+import { BOARD_THEMES, START_ELO, applyRated, loadRating, savePending, type BoardTheme, type Rating, type Side } from "../lib/storage";
 import { sfx } from "../lib/sound";
 import type { CloseWhy, Link } from "../online/net";
 import { IconBack, IconChart, IconFlag, IconFlip, IconHome, IconRefresh, IconSoundOff, IconSoundOn } from "./Icons";
@@ -88,7 +88,7 @@ export function OnlineGame({ t, lang, engine, link, sound, theme, toggleSound, o
   const profileSent = useRef(false);
   const [myElo, setMyElo] = useState(() => loadRating().elo);
   const [ratingInfo, setRatingInfo] = useState<{ elo: number; delta: number } | null>(null);
-  const oppElo = link.peer.elo ?? 1200;
+  const oppElo = link.peer.elo ?? START_ELO;
   const [confirmResign, setConfirmResign] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [orientation, setOrientation] = useState<"white" | "black">("white");
@@ -109,7 +109,7 @@ export function OnlineGame({ t, lang, engine, link, sound, theme, toggleSound, o
     setFen(chessRef.current.fen());
     setMoves(chessRef.current.history({ verbose: true }));
     // a rated game counts once two moves are played; if the app is killed after that it is settled as a loss
-    if (link.ranked && !overRef.current && chessRef.current.history().length >= 2) savePending({ oppElo: link.peer.elo ?? 1200, counted: true });
+    if (link.ranked && !overRef.current && chessRef.current.history().length >= 2) savePending({ oppElo: link.peer.elo ?? START_ELO, counted: true });
   }, [link]);
 
   /** rated match over: change my rating (ELO) once, only if at least 2 moves were played */
@@ -118,7 +118,7 @@ export function OnlineGame({ t, lang, engine, link, sound, theme, toggleSound, o
       if (!link.ranked) return;
       savePending(null);
       if (chessRef.current.history().length < 2) return;
-      const { rating, delta } = applyRated(link.peer.elo ?? 1200, result);
+      const { rating, delta } = applyRated(link.peer.elo ?? START_ELO, result);
       setMyElo(rating.elo);
       setRatingInfo({ elo: rating.elo, delta });
       onRating?.(rating);
@@ -201,7 +201,7 @@ export function OnlineGame({ t, lang, engine, link, sound, theme, toggleSound, o
       lastTickRef.current = Date.now();
       rematchRef.current = { mine: false, opp: false };
       setRatingInfo(null);
-      if (link.ranked) savePending({ oppElo: link.peer.elo ?? 1200, counted: false });
+      if (link.ranked) savePending({ oppElo: link.peer.elo ?? START_ELO, counted: false });
       setMyColor(color);
       setOrientation(color === "w" ? "white" : "black");
       setOver(null);
@@ -425,7 +425,7 @@ export function OnlineGame({ t, lang, engine, link, sound, theme, toggleSound, o
   const leave = () => {
     if (link.ranked && !overRef.current) {
       if (chessRef.current.history().length >= 2) {
-        const { rating } = applyRated(link.peer.elo ?? 1200, "l");
+        const { rating } = applyRated(link.peer.elo ?? START_ELO, "l");
         onRating?.(rating);
       }
       savePending(null);

@@ -27,7 +27,7 @@ const MAX_PER_IP = 20;
 const MAX_PER_ROOM = 60;
 const MAX_PAYLOAD = 64 * 1024;
 const HEARTBEAT_MS = 20_000;
-const AWAY_MS = 30_000; // how long a dropped player may take to come back
+const AWAY_MS = 75_000; // how long a dropped player may take to come back
 const MAX_BUFFER = 300;
 
 const started = Date.now();
@@ -172,7 +172,7 @@ function drop(c, ws) {
 }
 
 // ── random opponent (matchmaking by ELO) ───────────────────
-const clampElo = (n) => (Number.isFinite(+n) ? Math.max(100, Math.min(3500, Math.round(+n))) : 1200);
+const clampElo = (n) => (Number.isFinite(+n) ? Math.max(0, Math.min(3500, Math.round(+n))) : 50);
 
 /** how far apart two ratings may be: 100 at first, wider the longer the player waits, anybody after 40 s */
 function windowFor(c, now) {
@@ -408,13 +408,14 @@ wss.on("connection", (ws, req) => {
     alive: true,
     tokens: 30,
     last: Date.now(),
-    elo: 1200,
+    elo: 50,
     qAt: 0,
     relay: false,
     away: false,
     awayTimer: null,
     pending: [],
     left: false,
+    missed: 0,
   };
   byId.set(c.id, c);
   // after a "resume" this socket belongs to the old seat: holder.c points to it
@@ -439,9 +440,11 @@ setInterval(() => {
   for (const c of byId.values()) {
     if (c.away) continue;
     if (!c.alive) {
-      c.ws.terminate();
-      continue;
-    }
+      if (++c.missed >= 2) {
+        c.ws.terminate();
+        continue;
+      }
+    } else c.missed = 0;
     c.alive = false;
     try {
       c.ws.ping();

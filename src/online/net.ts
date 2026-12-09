@@ -30,8 +30,12 @@ export const ICE_SERVERS: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:193
 
 const DIRECT_TIMEOUT = 7_000; // host: ms to wait for the direct (router) link before using the server relay
 const GUEST_TIMEOUT = 20_000; // guest: ms to wait for the host's decision
-const DEAD_AFTER = 25_000; // ms of silence → the connection is checked / recycled
-const RESUME_MS = 35_000; // how long we keep trying to come back to a running server match
+const DEAD_AFTER_LAN = 45_000; // direct link: ms of silence before it is declared lost
+// Through the server a silent opponent is NOT a dead one: a hidden browser tab / sleeping phone only runs its timers
+// about once a minute, and the server already reports real disconnects ("peerAway"/"peerLeft") by itself.
+const DEAD_AFTER_RELAY = 100_000;
+const FROZEN_GAP = 8_000; // the 5 s ping timer was late by more than this → THIS device was frozen, not the opponent
+const RESUME_MS = 70_000; // how long we keep trying to come back to a running server match
 
 export interface Peer {
   id: string;
@@ -69,6 +73,7 @@ export class Link {
   private closed = false;
   private pingTimer: ReturnType<typeof setInterval>;
   private lastSeen = Date.now();
+  private lastTimer = Date.now();
   /** the opponent's connection dropped; the server is holding his seat */
   peerAway = false;
   /** my own connection dropped; I am reconnecting */
@@ -83,9 +88,19 @@ export class Link {
     /** a rated match (found with "random player") */
     readonly ranked = false,
   ) {
+    // coming back to the app: whatever silence there was happened while WE were asleep
+    if (typeof document !== "undefined")
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) this.lastSeen = Date.now();
+      });
     this.pingTimer = setInterval(() => {
+      const now = Date.now();
+      const frozen = now - this.lastTimer > FROZEN_GAP; // this device's timers were paused (screen off / background tab)
+      this.lastTimer = now;
+      if (frozen) this.lastSeen = now;
       this.send({ t: "ping" });
-      if (Date.now() - this.lastSeen > DEAD_AFTER && !this.selfAway && !this.peerAway) {
+      const limit = this.via === "relay" ? DEAD_AFTER_RELAY : DEAD_AFTER_LAN;
+      if (now - this.lastSeen > limit && !this.selfAway && !this.peerAway && !document.hidden) {
         if (this.tx.stale) {
           this.lastSeen = Date.now();
           this.tx.stale();
