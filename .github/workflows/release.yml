@@ -18,6 +18,7 @@ concurrency:
 env:
   VITE_BUILD_ID: ${{ github.sha }}
   VITE_UPDATE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+  VITE_RELEASE_URL: https://github.com/${{ github.repository }}/releases/latest/download
 
 jobs:
   windows:
@@ -58,6 +59,9 @@ jobs:
   android:
     needs: windows
     runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -71,27 +75,72 @@ jobs:
       - run: npm ci
       - name: Build web app
         run: npx vite build --base=./
-      # Keep the same signing key between builds so new APKs can install over old ones
-      - name: Restore debug keystore
+      - name: Make the OTA bundle for the phone (attached to the release)
+        run: |
+          (cd dist && zip -qr ../bundle.zip . -x version.json)
+          CHECKSUM=$(sha256sum bundle.zip | cut -d' ' -f1)
+          SIZE=$(stat -c%s bundle.zip)
+          WEB_SIZE=$(stat -c%s dist/index.html)
+          WEB_SUM=$(sha256sum dist/index.html | cut -d' ' -f1)
+          echo "{\"version\":\"${GITHUB_SHA}\",\"time\":$(date +%s),\"checksum\":\"${CHECKSUM}\",\"size\":${SIZE},\"webSize\":${WEB_SIZE},\"webChecksum\":\"${WEB_SUM}\"}" > version.json
+
+      # ── Release signing key ──────────────────────────────────
+      # Best: add the 4 ANDROID_* secrets once (see SECURITY.md) → permanent key.
+      # Fallback: a key is generated once and cached, so APKs still update each other.
+      - name: Restore generated key (fallback only)
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: unbeaten-android-debug-keystore-v1
+          path: ~/unbeaten-keystore
+          key: unbeaten-android-release-keystore-v1
+      - name: Prepare release signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p ~/unbeaten-keystore
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > ~/unbeaten-keystore/release.jks
+            {
+              echo "KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+              echo "KEY_ALIAS=${ANDROID_KEY_ALIAS:-unbeaten}"
+              echo "KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            } > ~/unbeaten-keystore/signing.env
+            echo "Using the key from repository secrets."
+          elif [ ! -f ~/unbeaten-keystore/release.jks ]; then
+            PASS=$(openssl rand -hex 20)
+            keytool -genkeypair -keystore ~/unbeaten-keystore/release.jks -alias unbeaten \
+              -keyalg RSA -keysize 4096 -validity 36500 -storepass "$PASS" -keypass "$PASS" \
+              -dname "CN=UNBEATEN, O=UNBEATEN, C=SA"
+            printf 'KEYSTORE_PASSWORD=%s\nKEY_ALIAS=unbeaten\nKEY_PASSWORD=%s\n' "$PASS" "$PASS" > ~/unbeaten-keystore/signing.env
+            echo "::warning::Generated a fallback signing key. Add ANDROID_* secrets (see SECURITY.md) for a permanent one."
+          fi
+          cat ~/unbeaten-keystore/signing.env >> "$GITHUB_ENV"
+          echo "KEYSTORE_PATH=$HOME/unbeaten-keystore/release.jks" >> "$GITHUB_ENV"
+
       - name: Create Android project
         run: |
           npx cap add android
+          node scripts/harden-android.mjs
           mkdir -p assets
           cp resources/icon-only.png resources/icon-foreground.png resources/icon-background.png assets/
           npx capacitor-assets generate --android
           npx cap sync android
-      - name: Build APK
+      - name: Build signed release APK + AAB
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-      - name: Upload APK to the release
+          ./gradlew assembleRelease bundleRelease --no-daemon
+      - name: Verify signature
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort | tail -n1)
+          "$APKSIGNER" verify --verbose --print-certs android/app/build/outputs/apk/release/app-release.apk
+      - name: Upload APK / AAB / checksums to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk UNBEATEN.apk
-          gh release upload "v1.0.${{ github.run_number }}" UNBEATEN.apk --clobber --repo "${{ github.repository }}"
+          cp android/app/build/outputs/apk/release/app-release.apk UNBEATEN.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab UNBEATEN.aab
+          sha256sum UNBEATEN.apk UNBEATEN.aab > SHA256SUMS.txt
+          gh release upload "v1.0.${{ github.run_number }}" UNBEATEN.apk UNBEATEN.aab SHA256SUMS.txt bundle.zip version.json --clobber --repo "${{ github.repository }}"
