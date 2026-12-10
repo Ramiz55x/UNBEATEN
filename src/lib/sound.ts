@@ -227,4 +227,9 @@ export const sfx = {
     bell(523.25, 0.08, 0.8, 0.26);
     bell(392, 0.08, 1, 0.52);
   },
+  /** a new achievement was unlocked: short, soft chime */
+  achieve() {
+    [659.25, 880, 1174.7].forEach((f, i) => bell(f, 0.07, 0.7, i * 0.09));
+    vibrate([12, 40, 12]);
+  },
 };
