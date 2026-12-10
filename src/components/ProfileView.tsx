@@ -20,6 +20,7 @@ import {
 } from "../lib/profile";
 import { validCode } from "../online/net";
 import { Avatar } from "./Avatar";
+import { AchievementsTab } from "./AchievementsTab";
 import { IconClose, IconPlay } from "./Icons";
 
 interface Props {
@@ -32,9 +33,9 @@ interface Props {
   onPlayFriend: (code: string) => void;
 }
 
-type Tab = "account" | "friends";
+type Tab = "account" | "friends" | "ach";
 
-export function ProfileView({ t, rating, online, onClose, onPlayFriend }: Props) {
+export function ProfileView({ t, lang, rating, online, onClose, onPlayFriend }: Props) {
   const profile = useProfile();
   const [tab, setTab] = useState<Tab>("account");
   const [draft, setDraft] = useState(profile.name);
@@ -114,10 +115,10 @@ export function ProfileView({ t, rating, online, onClose, onPlayFriend }: Props)
           </button>
         </div>
 
-        <div className="seg mb-4 grid-cols-2">
-          {(["account", "friends"] as const).map((k) => (
+        <div className="seg mb-4 grid-cols-3">
+          {(["account", "friends", "ach"] as const).map((k) => (
             <button key={k} onClick={() => (sfx.click(), setTab(k))} className={`seg-item ${tab === k ? "seg-item-active" : ""}`} aria-pressed={tab === k}>
-              {k === "account" ? t("tabAccount") : `${t("tabFriends")} (${profile.friends.length})`}
+              {k === "account" ? t("tabAccount") : k === "friends" ? `${t("tabFriends")} (${profile.friends.length})` : t("tabAch")}
             </button>
           ))}
         </div>
@@ -216,8 +217,10 @@ export function ProfileView({ t, rating, online, onClose, onPlayFriend }: Props)
             </div>
             <p className="text-center text-[10px] text-slate-500">{t("localData")}</p>
           </div>
-        ) : (
+        ) : tab === "friends" ? (
           <FriendsTab t={t} online={online} onPlayFriend={onPlayFriend} />
+        ) : (
+          <AchievementsTab t={t} lang={lang} rating={rating} />
         )}
       </div>
 

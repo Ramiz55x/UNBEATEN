@@ -8,6 +8,7 @@ import { setSoundEnabled, unlockAudio } from "./lib/sound";
 import {
   loadGame,
   loadLast,
+  loadPending,
   loadSettings,
   loadStats,
   recordResult,
@@ -25,6 +26,8 @@ import { UpdateScreen } from "./components/UpdateScreen";
 import { OnlineLobby } from "./components/OnlineLobby";
 import { OnlineGame } from "./components/OnlineGame";
 import type { Link } from "./online/net";
+import { AchievementToast } from "./components/AchievementsTab";
+import { recordAbandon } from "./lib/achievements";
 
 interface ActiveGame {
   key: number;
@@ -41,7 +44,13 @@ export default function App() {
   const [last, setLast] = useState(loadLast);
   const [screen, setScreen] = useState<"menu" | "game" | "review" | "lobby" | "online">("menu");
   const [game, setGame] = useState<ActiveGame | null>(null);
-  const [rating, setRating] = useState<Rating>(settlePending); // a rated match that was abandoned by closing the app counts as a loss
+  // a rated match that was abandoned by closing the app counts as a loss (it also ends the online win streak)
+  const [rating, setRating] = useState<Rating>(() => {
+    const pending = loadPending();
+    const r = settlePending();
+    if (pending?.counted) recordAbandon();
+    return r;
+  });
   const [online, setOnline] = useState(navigator.onLine);
   const [link, setLink] = useState<Link | null>(null);
   /** set when the lobby is opened from the friends list: the friend's room code */
@@ -151,6 +160,7 @@ export default function App() {
 
   return (
     <div className="h-full w-full overflow-hidden">
+      <AchievementToast lang={lang} />
       {/* Start-up update gate: shown only when online AND an update exists. Offline → never shown. */}
       {update.blocking && <UpdateScreen t={t} lang={lang} update={update} theme={settings.theme} />}
       {screen === "lobby" ? (

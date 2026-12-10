@@ -4,6 +4,7 @@ import { Chessboard } from "react-chessboard";
 import type { Engine } from "../engine/engine";
 import { LEVELS } from "../engine/levels";
 import type { Lang, TKey } from "../lib/i18n";
+import { recordMatch } from "../lib/achievements";
 import { BOARD_THEMES, START_ELO, applyRated, loadRating, savePending, type BoardTheme, type Rating, type Side } from "../lib/storage";
 import { sfx } from "../lib/sound";
 import type { CloseWhy, Link } from "../online/net";
@@ -99,6 +100,7 @@ export function OnlineGame({ t, lang, engine, link, sound, theme, toggleSound, o
   const clockRef = useRef<Clocks>({ w: CLOCK_MS, b: CLOCK_MS });
   const baseRef = useRef<Clocks>({ w: CLOCK_MS, b: CLOCK_MS });
   const lastTickRef = useRef(Date.now());
+  const gameStartRef = useRef(Date.now());
   const colors = BOARD_THEMES[theme];
   const c = chessRef.current;
   const lastMove = moves.length ? moves[moves.length - 1] : null;
@@ -137,6 +139,12 @@ export function OnlineGame({ t, lang, engine, link, sound, theme, toggleSound, o
       else sfx.draw();
       // my own connection could not be restored → counts as my loss in a rated match
       rate(result === "x" ? "l" : result);
+      // achievements + statistics (same rule as the rating: at least 2 moves were played)
+      const ch = chessRef.current;
+      const me = colorRef.current;
+      if (me && ch.history().length >= 2) {
+        recordMatch({ mode: "online", result: result === "x" ? "l" : result, reason, color: me, pgn: ch.pgn(), seconds: (Date.now() - gameStartRef.current) / 1000 });
+      }
     },
     [rate],
   );
@@ -199,6 +207,7 @@ export function OnlineGame({ t, lang, engine, link, sound, theme, toggleSound, o
       clockRef.current.w = clockRef.current.b = CLOCK_MS;
       baseRef.current.w = baseRef.current.b = CLOCK_MS;
       lastTickRef.current = Date.now();
+      gameStartRef.current = Date.now();
       rematchRef.current = { mine: false, opp: false };
       setRatingInfo(null);
       if (link.ranked) savePending({ oppElo: link.peer.elo ?? START_ELO, counted: false });
@@ -423,6 +432,8 @@ export function OnlineGame({ t, lang, engine, link, sound, theme, toggleSound, o
 
   /** leaving a running rated match counts as a loss (like resigning) */
   const leave = () => {
+    const running = !overRef.current && !!colorRef.current && chessRef.current.history().length >= 2;
+    if (running && colorRef.current) recordMatch({ mode: "online", result: "l", reason: "resigned", color: colorRef.current, pgn: chessRef.current.pgn() });
     if (link.ranked && !overRef.current) {
       if (chessRef.current.history().length >= 2) {
         const { rating } = applyRated(link.peer.elo ?? START_ELO, "l");

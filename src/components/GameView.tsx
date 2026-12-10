@@ -14,6 +14,7 @@ import { CUSTOM_PIECES, PieceSvg, type PieceType } from "./Pieces";
 import { ReviewView } from "./ReviewView";
 import { Avatar } from "./Avatar";
 import { useProfile } from "../lib/profile";
+import { recordMatch } from "../lib/achievements";
 
 interface Props {
   t: (k: TKey) => string;
@@ -86,6 +87,10 @@ export function GameView({ t, lang, engine, level, playerColor, initialPgn, soun
   const chessRef = useRef(new Chess());
   const token = useRef(0);
   const reported = useRef(false);
+  // achievements: counted once per game (an undo after the end can not count a second result), no hint/undo = "unaided"
+  const achDone = useRef(false);
+  const helped = useRef(false);
+  const startedAt = useRef<number | null>(initialPgn ? null : Date.now());
 
   const [fen, setFen] = useState(() => {
     if (initialPgn) {
@@ -136,11 +141,26 @@ export function GameView({ t, lang, engine, level, playerColor, initialPgn, soun
         reported.current = true;
         onResult(result);
       }
+      if (!achDone.current && done.history().length > 0) {
+        achDone.current = true;
+        recordMatch({
+          mode: "ai",
+          result,
+          reason,
+          color: playerColor,
+          pgn: done.pgn(),
+          aiElo: level.elo,
+          levelId: level.id === CUSTOM_LEVEL_ID ? undefined : level.id,
+          boss: !!level.unbeatable,
+          seconds: startedAt.current ? (Date.now() - startedAt.current) / 1000 : undefined,
+          pure: !helped.current,
+        });
+      }
       if (result === "w") sfx.win();
       else if (result === "l") sfx.lose();
       else sfx.draw();
     },
-    [onResult, level.id, playerColor],
+    [onResult, level.id, level.elo, level.unbeatable, playerColor],
   );
 
   const checkEnd = useCallback((): boolean => {
@@ -283,6 +303,7 @@ export function GameView({ t, lang, engine, level, playerColor, initialPgn, soun
   const undo = async () => {
     if (boss || thinking || moves.length === 0) return;
     token.current++;
+    helped.current = true;
     const ch = chessRef.current;
     ch.undo();
     while (ch.turn() !== playerColor && ch.history().length > 0) ch.undo();
@@ -297,6 +318,7 @@ export function GameView({ t, lang, engine, level, playerColor, initialPgn, soun
 
   const getHint = async () => {
     if (boss || !canMove || hintBusy) return;
+    helped.current = true;
     setHintBusy(true);
     const fenNow = c.fen();
     const res = await engine.search(fenNow, HINT_LEVEL);
