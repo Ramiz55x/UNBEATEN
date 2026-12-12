@@ -56,12 +56,26 @@ android {
         release {
             signingConfig signingConfigs.release
             debuggable false
+            // R8 was stripping WorkDatabase_Impl (Room/WorkManager reflection) → crash at launch
+            minifyEnabled false
+            shrinkResources false
         }
     }
 }
 `;
 }
 fs.writeFileSync(gradlePath, g);
+
+// keep rules (safety net in case minification is ever turned back on)
+const proPath = "android/app/proguard-rules.pro";
+const keep = `
+# added by scripts/harden-android.mjs
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }
+-keep class androidx.work.** { *; }
+-keep class ee.forgr.capacitor_updater.** { *; }
+`;
+fs.appendFileSync(proPath, keep);
 
 // ── immersive fullscreen: hide the phone's top status bar (battery / network) and the navigation bar ──
 // (swipe from the edge shows them for a moment, then they hide again)
