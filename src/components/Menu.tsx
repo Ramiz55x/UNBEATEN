@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { LEVELS } from "../engine/levels";
 import { AiSetup } from "./AiSetup";
 import type { Lang, TKey } from "../lib/i18n";
@@ -6,7 +6,7 @@ import { sfx } from "../lib/sound";
 import { BOARD_THEMES, type BoardTheme, type FinishedGame, type Rating, type Settings, type Side, type Stats } from "../lib/storage";
 import type { UpdateApi } from "../lib/updater";
 import { BUILD_ID } from "../lib/updater";
-import { IconChart, IconClose, IconDice, IconGear, IconPlay, IconShield, IconSoundOff, IconSoundOn } from "./Icons";
+import { IconBulb, IconChart, IconClose, IconDice, IconGear, IconPlay, IconShield, IconSoundOff, IconSoundOn } from "./Icons";
 import { Emblem, Wordmark } from "./Logo";
 import { PieceSvg } from "./Pieces";
 import { Avatar } from "./Avatar";
@@ -49,23 +49,25 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
   return (
     <div className="relative h-full w-full overflow-hidden">
       <div className="menu-bg" aria-hidden />
-      <div className="relative z-10 mx-auto flex h-full w-full max-w-5xl flex-col gap-2 px-4 py-3 sm:px-8">
-        {/* top bar */}
+      <div className="menu-shell relative z-10 mx-auto flex h-full w-full max-w-5xl flex-col gap-2.5 overflow-y-auto px-4 py-3 sm:px-8">
+        {/* top bar: identity on one side, quick settings on the other */}
         <div className="flex shrink-0 items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2">
-            <span className={`status-dot ${online ? "bg-emerald-400" : "bg-slate-500"}`} />
-            <span className="text-slate-300">{online ? t("online") : t("offline")}</span>
-            <UpdateBadge t={t} update={update} />
-          </div>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               onClick={() => (sfx.click(), setShowProfile(true))}
-              className="flex h-10 max-w-[150px] items-center gap-2 rounded-full border border-white/10 bg-white/5 py-1 ps-1 pe-3 transition hover:bg-white/10 active:scale-95"
+              className="flex h-10 max-w-[160px] shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/5 py-1 ps-1 pe-3 transition hover:bg-white/10 active:scale-95"
               aria-label={t("profile")}
             >
               <Avatar src={profile.avatar} size={30} className="!rounded-full" />
               <span className="truncate text-[12px] font-bold text-white">{profile.name}</span>
             </button>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className={`status-dot ${online ? "bg-emerald-400" : "bg-slate-500"}`} />
+              <span className="text-slate-300">{online ? t("online") : t("offline")}</span>
+              <UpdateBadge t={t} update={update} />
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
             <button onClick={() => (sfx.click(), setSettings({ ...settings, sound: !settings.sound }))} className="icon-btn" aria-label={t("sound")}>
               {settings.sound ? <IconSoundOn size={18} /> : <IconSoundOff size={18} />}
             </button>
@@ -76,19 +78,18 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
         </div>
 
         <div className="menu-grid">
-          {/* hero */}
-          <header className="menu-hero flex min-h-0 flex-col items-center justify-center gap-1.5 overflow-hidden text-center">
-            <div className="rise [@media(max-height:620px)]:hidden">
+          <header className="menu-hero flex flex-col items-center justify-center gap-1.5 text-center">
+            <div className="menu-emblem rise">
               <Emblem size={84} />
             </div>
             <h1 className="rise rise-1 text-3xl sm:text-5xl">
               <Wordmark />
             </h1>
-            <p className="rise rise-2 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400 [@media(max-height:560px)]:hidden">{t("tagline")}</p>
+            <p className="rise rise-2 text-[11px] font-semibold uppercase tracking-[0.28em] text-slate-400 [@media(max-height:680px)]:hidden">{t("tagline")}</p>
           </header>
 
-          {/* levels */}
-          <section className="menu-levels rise rise-2">
+          {/* new game: opponent → side → start */}
+          <section className="menu-game menu-panel rise rise-2">
             <h2 className="section-title">{t("chooseLevel")}</h2>
             <div className="grid grid-cols-4 gap-2">
               {LEVELS.filter((l) => !l.unbeatable).map((l) => {
@@ -133,10 +134,7 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
                 </div>
               </div>
             </button>
-          </section>
 
-          {/* side + play */}
-          <section className="menu-controls rise rise-3 mx-auto flex w-full max-w-md flex-col gap-2.5">
             <div>
               <h2 className="section-title">{t("chooseSide")}</h2>
               <div className="seg grid-cols-3">
@@ -155,60 +153,38 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
               </div>
             </div>
 
-            <button onClick={() => (sfx.start(), onPlay())} className={`play-btn ${selected.unbeatable ? "play-btn-red" : ""}`}>
-              <IconPlay size={18} className="me-2" />
+            <button onClick={() => (sfx.start(), onPlay())} className={`play-btn gap-2.5 ${selected.unbeatable ? "play-btn-red" : ""}`}>
+              <IconPlay size={18} />
               {t("play")}
-              <span className="mx-2.5 opacity-50">·</span>
-              <span className="opacity-90">{t(selected.key as TKey)}</span>
+              <span className="rounded-full bg-black/10 px-2.5 py-0.5 text-[12px]">{t(selected.key as TKey)}</span>
             </button>
+          </section>
 
-            <button onClick={() => (sfx.click(), setShowAi(true))} className="ghost-btn ghost-btn-accent">
-              {t("playAI")}
-            </button>
-
-            <button
-              onClick={() => {
-                if (!online) return;
-                sfx.click();
-                onOnline();
-              }}
-              disabled={!online}
-              className="ghost-btn ghost-btn-accent"
-            >
-              {t("playFriend")}
-              {!online && <span className="ms-2 text-[10px] opacity-70">· {t("needNet")}</span>}
-              {online && (
-                <span className="ms-2 text-[11px] opacity-80" dir="ltr">
-                  · {rating.elo}
-                </span>
-              )}
-            </button>
-
-            {(hasSaved || (last && last.pgn)) && (
-              <div className={`grid gap-2 ${hasSaved && last && last.pgn ? "grid-cols-2" : "grid-cols-1"}`}>
-                {hasSaved && (
-                  <button onClick={() => (sfx.click(), onContinue())} className="ghost-btn">
-                    {t("continue")}
-                  </button>
-                )}
-                {last && last.pgn && (
-                  <button onClick={() => (sfx.click(), onReviewLast())} className="ghost-btn ghost-btn-accent">
-                    <IconChart size={16} /> {t("reviewLast")}
-                  </button>
-                )}
-              </div>
-            )}
-
-            <footer className="flex flex-col items-center gap-0.5 pt-0.5 text-center [@media(max-height:600px)]:hidden">
-              <div className="flex items-center gap-1.5 text-[10px] font-semibold text-emerald-300/70">
-                <IconShield size={12} /> {t("secure")} · <span className="font-normal text-slate-500">{t("privacy")}</span>
-              </div>
-              <div className="text-[9px] tracking-widest text-slate-600" dir="ltr">
-                UNBEATEN · Stockfish 19 (GPLv3) · build {BUILD_ID.slice(0, 7)}
-              </div>
-            </footer>
+          <section className="menu-modes rise rise-3">
+            <h2 className="section-title">{t("modes")}</h2>
+            <div className="mode-grid">
+              {hasSaved && <ModeButton accent icon={<IconPlay size={18} />} title={t("continue")} sub={t("continueSub")} onClick={() => (sfx.click(), onContinue())} />}
+              <ModeButton icon={<IconBulb size={18} />} title={t("playAI")} sub={t("customSub")} onClick={() => (sfx.click(), setShowAi(true))} />
+              <ModeButton
+                icon={<IconUsers />}
+                title={t("playFriend")}
+                sub={online ? `${t("friendSub")} · ${rating.elo}` : t("needNet")}
+                disabled={!online}
+                onClick={() => (sfx.click(), onOnline())}
+              />
+              {last && last.pgn && <ModeButton icon={<IconChart size={18} />} title={t("reviewLast")} sub={t("reviewSub")} onClick={() => (sfx.click(), onReviewLast())} />}
+            </div>
           </section>
         </div>
+
+        <footer className="flex shrink-0 flex-col items-center gap-0.5 text-center [@media(max-height:680px)]:hidden">
+          <div className="flex items-center gap-1.5 text-[10px] font-semibold text-emerald-300/70">
+            <IconShield size={12} /> {t("secure")} · <span className="font-normal text-slate-500">{t("privacy")}</span>
+          </div>
+          <div className="text-[9px] tracking-widest text-slate-600" dir="ltr">
+            UNBEATEN · Stockfish 19 (GPLv3) · build {BUILD_ID.slice(0, 7)}
+          </div>
+        </footer>
       </div>
 
       {showAi && (
@@ -243,6 +219,27 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
         <SettingsModal t={t} lang={lang} setLang={setLang} settings={settings} setSettings={setSettings} onClose={() => setShowSettings(false)} />
       )}
     </div>
+  );
+}
+
+function ModeButton({ icon, title, sub, accent, disabled, onClick }: { icon: ReactNode; title: string; sub: string; accent?: boolean; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} disabled={disabled} className={`ghost-btn mode-btn ${accent ? "ghost-btn-accent" : ""}`}>
+      <span className="mode-icon">{icon}</span>
+      <span className="min-w-0">
+        <span className="block text-[13px] leading-tight">{title}</span>
+        <span className="mt-0.5 block text-[10px] font-medium leading-tight text-slate-400">{sub}</span>
+      </span>
+    </button>
+  );
+}
+
+function IconUsers() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="9" cy="8" r="4" />
+      <path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M18 14.5a7 7 0 0 1 4 6.5" />
+    </svg>
   );
 }
 
