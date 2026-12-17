@@ -665,30 +665,82 @@ button:focus-visible {
 /* ───────── menu layout: always one screen ───────── */
 .menu-grid {
   display: grid;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   gap: 10px;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto auto;
-  grid-template-areas: "hero" "levels" "controls";
+  grid-template-rows: minmax(min-content, 1fr) auto auto;
+  grid-template-areas: "hero" "game" "modes";
 }
-.menu-hero {
-  grid-area: hero;
+.menu-hero { grid-area: hero; }
+.menu-game {
+  grid-area: game;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
-.menu-levels {
-  grid-area: levels;
+.menu-game > .section-title { margin-bottom: -2px; }
+.menu-game .boss-card { margin-top: 0; }
+.menu-modes { grid-area: modes; }
+.menu-panel {
+  padding: 12px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.025);
 }
-.menu-controls {
-  grid-area: controls;
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.mode-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.mode-btn {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  text-align: start;
+}
+.mode-btn:disabled { opacity: 0.55; }
+.mode-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--calm-2);
+  background: rgba(124, 196, 216, 0.12);
+}
+@media (max-height: 819px) {
+  .menu-emblem { display: none; }
 }
 @media (orientation: landscape) {
   .menu-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-    grid-template-areas: "hero levels" "controls levels";
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    grid-template-rows: minmax(min-content, 1fr) auto;
+    grid-template-areas: "hero game" "modes game";
     column-gap: 24px;
     align-items: center;
   }
+}
+@media (orientation: landscape) and (min-height: 640px) {
+  .menu-emblem { display: block; }
+}
+
+/* phones held sideways: tighten so the whole menu stays on screen */
+@media (orientation: landscape) and (max-height: 520px) {
+  .menu-shell { gap: 4px; padding-block: 6px; }
+  .menu-shell .icon-btn { width: 32px; height: 32px; }
+  .menu-grid { gap: 4px 16px; }
+  .menu-panel { padding: 6px 8px; }
+  .menu-game { gap: 5px; }
+  .menu-game .section-title, .menu-modes .section-title, .menu-game .level-card > :first-child, .menu-game .boss-card p, .mode-btn span span:last-child { display: none; }
+  .menu-game .level-card { padding: 3px 2px; }
+  .menu-game .boss-card { padding: 2px 12px; }
+  .menu-game .boss-infinity { font-size: 24px; }
+  .menu-game .seg { padding: 2px; }
+  .menu-game .seg-item { padding: 3px; }
+  .menu-game .play-btn { padding: 7px; font-size: 15px; }
+  .mode-btn { padding: 5px 8px; }
 }
 
 .review-side {
@@ -841,4 +893,19 @@ button:focus-visible {
     font-size: 15px;
     padding: 2px 8px;
   }
+}
+
+/* ---- organized menus (layout only, same palette) ---- */
+.menu-title { font-size: 16px; font-weight: 800; color: #fff; text-align: start; }
+.step-no { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: 999px; background: rgb(255 255 255 / .1); font-size: 10px; }
+.menu-labeled { width: auto !important; display: inline-flex; align-items: center; gap: 6px; padding-inline: 12px; font-size: 12px; font-weight: 700; }
+.mode-arrow { font-size: 18px; opacity: .45; }
+.setting-group { margin-bottom: 10px; padding: 10px 12px 12px; border: 1px solid rgb(255 255 255 / .1); border-radius: 16px; background: rgb(255 255 255 / .03); }
+/* shared by every popup */
+.modal > div:first-child { padding-bottom: 10px; border-bottom: 1px solid rgb(255 255 255 / .1); }
+.seg-item, .ctl-btn { min-height: 40px; }
+button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .menu-title, .mode-arrow, .menu-labeled span { display: none; }
+  .menu-game .seg-item { min-height: 0; }
 }

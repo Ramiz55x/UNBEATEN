@@ -59,7 +59,10 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
               aria-label={t("profile")}
             >
               <Avatar src={profile.avatar} size={30} className="!rounded-full" />
-              <span className="truncate text-[12px] font-bold text-white">{profile.name}</span>
+              <span className="min-w-0 text-start leading-tight">
+                <span className="block truncate text-[12px] font-bold text-white">{profile.name}</span>
+                <span className="block text-[10px] text-slate-400">{t("profile")}</span>
+              </span>
             </button>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span className={`status-dot ${online ? "bg-emerald-400" : "bg-slate-500"}`} />
@@ -71,8 +74,9 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
             <button onClick={() => (sfx.click(), setSettings({ ...settings, sound: !settings.sound }))} className="icon-btn" aria-label={t("sound")}>
               {settings.sound ? <IconSoundOn size={18} /> : <IconSoundOff size={18} />}
             </button>
-            <button onClick={() => (sfx.click(), setShowSettings(true))} className="icon-btn" aria-label={t("settings")}>
+            <button onClick={() => (sfx.click(), setShowSettings(true))} className="icon-btn menu-labeled" aria-label={t("settings")}>
               <IconGear size={18} />
+              <span>{t("settings")}</span>
             </button>
           </div>
         </div>
@@ -90,7 +94,8 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
 
           {/* new game: opponent → side → start */}
           <section className="menu-game menu-panel rise rise-2">
-            <h2 className="section-title">{t("chooseLevel")}</h2>
+            <h2 className="menu-title">{t("newGame")}</h2>
+            <h3 className="section-title"><span className="step-no">1</span>{t("chooseLevel")}</h3>
             <div className="grid grid-cols-4 gap-2">
               {LEVELS.filter((l) => !l.unbeatable).map((l) => {
                 const st = stats[l.id];
@@ -136,7 +141,7 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
             </button>
 
             <div>
-              <h2 className="section-title">{t("chooseSide")}</h2>
+              <h3 className="section-title"><span className="step-no">2</span>{t("chooseSide")}</h3>
               <div className="seg grid-cols-3">
                 {(
                   [
@@ -160,7 +165,7 @@ export function Menu({ t, lang, setLang, settings, setSettings, stats, hasSaved,
             </button>
           </section>
 
-          <section className="menu-modes rise rise-3">
+          <section className="menu-modes menu-panel rise rise-3">
             <h2 className="section-title">{t("modes")}</h2>
             <div className="mode-grid">
               {hasSaved && <ModeButton accent icon={<IconPlay size={18} />} title={t("continue")} sub={t("continueSub")} onClick={() => (sfx.click(), onContinue())} />}
@@ -226,10 +231,11 @@ function ModeButton({ icon, title, sub, accent, disabled, onClick }: { icon: Rea
   return (
     <button onClick={onClick} disabled={disabled} className={`ghost-btn mode-btn ${accent ? "ghost-btn-accent" : ""}`}>
       <span className="mode-icon">{icon}</span>
-      <span className="min-w-0">
+      <span className="min-w-0 flex-1 text-start">
         <span className="block text-[13px] leading-tight">{title}</span>
         <span className="mt-0.5 block text-[10px] font-medium leading-tight text-slate-400">{sub}</span>
       </span>
+      <span className="mode-arrow rtl:rotate-180" aria-hidden>›</span>
     </button>
   );
 }
@@ -268,7 +274,7 @@ function SettingsModal({
 }) {
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal-scroll" onClick={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-lg font-extrabold text-white">
             <IconGear size={20} className="text-sky-300" /> {t("settings")}
@@ -278,6 +284,28 @@ function SettingsModal({
           </button>
         </div>
 
+        <div className="setting-group">
+        <h4 className="section-title">{t("language")}</h4>
+        <div className="seg grid-cols-2">
+          {(["ar", "en"] as const).map((l) => (
+            <button key={l} onClick={() => (sfx.click(), setLang(l))} className={`seg-item ${lang === l ? "seg-item-active" : ""}`}>
+              {l === "ar" ? "العربية" : "English"}
+            </button>
+          ))}
+        </div>
+        </div>
+        <div className="setting-group">
+        <h4 className="section-title">{t("sound")}</h4>
+        <div className="seg grid-cols-2">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} onClick={() => (setSettings({ ...settings, sound: v }), v && sfx.click())} className={`seg-item ${settings.sound === v ? "seg-item-active" : ""}`}>
+              {v ? <IconSoundOn size={18} /> : <IconSoundOff size={18} />}
+              {v ? t("soundOn") : t("soundOff")}
+            </button>
+          ))}
+        </div>
+        </div>
+        <div className="setting-group">
         <h4 className="section-title">{t("boardStyle")}</h4>
         <div className="grid grid-cols-4 gap-3">
           {(Object.keys(BOARD_THEMES) as BoardTheme[]).map((k) => {
@@ -298,25 +326,8 @@ function SettingsModal({
             );
           })}
         </div>
-
-        <h4 className="section-title mt-4">{t("sound")}</h4>
-        <div className="seg grid-cols-2">
-          {([true, false] as const).map((v) => (
-            <button key={String(v)} onClick={() => (setSettings({ ...settings, sound: v }), v && sfx.click())} className={`seg-item ${settings.sound === v ? "seg-item-active" : ""}`}>
-              {v ? <IconSoundOn size={18} /> : <IconSoundOff size={18} />}
-              {v ? t("yes") : t("no")}
-            </button>
-          ))}
         </div>
-
-        <h4 className="section-title mt-4">{t("language")}</h4>
-        <div className="seg grid-cols-2">
-          {(["ar", "en"] as const).map((l) => (
-            <button key={l} onClick={() => (sfx.click(), setLang(l))} className={`seg-item ${lang === l ? "seg-item-active" : ""}`}>
-              {l === "ar" ? "العربية" : "English"}
-            </button>
-          ))}
-        </div>
+        <button className="play-btn mt-3" onClick={onClose}>{t("done")}</button>
       </div>
     </div>
   );
